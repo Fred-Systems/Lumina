@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lumina Launcher</string>
+    <string name="settings_name">Lumina Settings</string>
+    <string name="home_label">Lumina</string>
+    <string name="welcome_title">Welcome to Lumina</string>
+    <string name="hidden_area">Locked Apps</string>
+    <string name="ask_ai">Ask AI</string>
+    <string name="accessibility_description">Lumina uses this service only to detect your configured hardware key combinations and launch the app you assigned to them.</string>
+</resources>

@@ -1,0 +1,224 @@
+package com.lumina.launcher.ai
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lumina.launcher.data.LuminaDatabase
+import com.lumina.launcher.data.Settings
+import com.lumina.launcher.model.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AIChatScreen(
+    initialPrompt: String = "",
+    onClose: () -> Unit,
+    onOpenApp: (String) -> Unit = {}
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repo = remember { AIRepository(context) }
+    val settings = remember { Settings(context) }
+    val dao = remember { LuminaDatabase.get(context).chats() }
+    val threads by dao.threads().collectAsState(emptyList())
+    var currentThread by remember { mutableStateOf<Long?>(null) }
+    var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var input by remember { mutableStateOf(initialPrompt) }
+    var busy by remember { mutableStateOf(false) }
+    var showProviders by remember { mutableStateOf(false) }
+    var drawerOpen by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val providerId by settings.aiProvider.collectAsState("gemini")
+    val model by settings.aiModel.collectAsState("")
+    val key by settings.aiKey.collectAsState("")
+    val memory by settings.aiMemoryEnabled.collectAsState(true)
+    val preset = AI_PRESETS.firstOrNull { it.id == providerId } ?: AI_PRESETS[0]
+
+    LaunchedEffect(currentThread) {
+        val id = currentThread
+        messages = if (id == null) emptyList()
+        else dao.messages(id).first().map { it.toModel() }
+    }
+
+    fun newChat(temporary: Boolean = true) {
+        scope.launch {
+            val id = if (temporary) {
+                currentThread = null; messages = emptyList(); 0L
+            } else repo.createThread("New chat")
+            if (!temporary) currentThread = id
+            drawerOpen = false
+        }
+    }
+
+    fun send() {
+        val text = input.trim()
+        if (text.isBlank() || busy) return
+        input = ""
+        busy = true
+        val userMsg = ChatMessage(role = "user", content = text, threadId = currentThread ?: 0)
+        messages = messages + userMsg
+        scope.launch {
+            var threadId = currentThread
+            if (threadId == null) {
+                threadId = repo.createThread(text.take(32))
+                currentThread = threadId
+            }
+            repo.appendMessage(userMsg.copy(threadId = threadId))
+            val result = repo.send(text, messages.dropLast(1))
+            val replyText = when (result) {
+                is AiResult.Text -> result.value
+                is AiResult.Command -> repo.executeCommand(result)
+                is AiResult.Error -> "Error: ${result.message}"
+            }
+            val assistant = ChatMessage(role = "assistant", content = replyText, threadId = threadId)
+            messages = messages + assistant
+            repo.appendMessage(assistant)
+            busy = false
+        }
+    }
+
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    LaunchedEffect(drawerOpen) { if (drawerOpen) drawerState.open() else drawerState.close() }
+
+    ModalNavigationDrawer(
+        drawerContent = {
+            ModalDrawerSheet {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Conversations", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { drawerOpen = false }) { Icon(Icons.Default.Close, null) }
+                }
+                ListItem(headlineContent = { Text("+ Temporary chat") },
+                    leadingContent = { Icon(Icons.Default.AutoAwesome, null) },
+                    modifier = Modifier.clickable { newChat(true) })
+                threads.forEach { t ->
+                    ListItem(
+                        headlineContent = { Text(t.title) },
+                        supportingContent = { Text(if (t.saved) "Saved" else "Recent") },
+                        leadingContent = { Icon(if (t.saved) Icons.Default.Bookmark else Icons.Default.ChatBubble, null) },
+                        trailingContent = {
+                            IconButton(onClick = { scope.launch { repo.setSaved(t.id, !t.saved) } }) {
+                                Icon(if (t.saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, null)
+                            }
+                        },
+                        modifier = Modifier.clickable {
+                            currentThread = t.id; drawerOpen = false
+                        }
+                    )
+                }
+            }
+        },
+        drawerState = drawerState
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("Lumina AI", style = MaterialTheme.typography.titleMedium)
+                            Text("${preset.displayName} · ${model.ifBlank { preset.defaultModel }}", fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(0.6f))
+                        }
+                    },
+                    navigationIcon = { IconButton(onClick = { drawerOpen = true }) { Icon(Icons.Default.Menu, null) } },
+                    actions = {
+                        IconButton(onClick = { newChat(true) }) { Icon(Icons.Default.Add, "New temporary chat") }
+                        IconButton(onClick = { scope.launch { settings.setAiMemory(!memory) } }) {
+                            Icon(Icons.Default.Psychology, "Memory")
+                        }
+                        IconButton(onClick = { showProviders = true }) { Icon(Icons.Default.Tune, null) }
+                        IconButton(onClick = onClose) { Icon(Icons.Default.Close, null) }
+                    }
+                )
+            }
+        ) { padding ->
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    items(messages) { msg ->
+                        val mine = msg.role == "user"
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
+                        ) {
+                            Box(
+                                Modifier
+                                    .widthIn(max = 280.dp)
+                                    .clip(RoundedCornerShape(if (mine) 18.dp else 18.dp))
+                                    .background(if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(12.dp)
+                            ) {
+                                Text(msg.content, color = if (mine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 14.sp)
+                            }
+                        }
+                    }
+                    if (busy) item {
+                        Row(Modifier.padding(12.dp)) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp)); Text("Thinking…", fontSize = 12.sp)
+                        }
+                    }
+                }
+                if (notice != null) {
+                    Text(notice!!, color = MaterialTheme.colorScheme.error, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp))
+                }
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = input, onValueChange = { input = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("Ask anything, or say “open WhatsApp”…") },
+                        singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { send() })
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    FloatingActionButton(onClick = { send() }, modifier = Modifier.size(52.dp)) {
+                        Icon(Icons.Default.Send, "Send")
+                    }
+                }
+            }
+        }
+    }
+
+    if (showProviders) {
+        AlertDialog(
+            onDismissRequest = { showProviders = false },
+            title = { Text("AI provider") },
+            text = {
+                LazyColumn {
+                    items(AI_PRESETS) { p ->
+                        ListItem(
+                            headlineContent = { Text(p.displayName) },
+                            supportingContent = { Text(p.defaultModel) },
+                            modifier = Modifier.clickable {
+                                scope.launch { settings.setAiProvider(p.id); settings.setAiModel("") }
+                                showProviders = false
+                            }
+                        )
+                    }
+                    item {
+                        OutlinedTextField(key, { scope.launch { settings.setAiKey(it) } },
+                            label = { Text("API key (optional for Ollama)") }, singleLine = true)
+                        OutlinedTextField(model, { scope.launch { settings.setAiModel(it) } },
+                            label = { Text("Model override") }, singleLine = true)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showProviders = false }) { Text("Done") } }
+        )
+    }
+}
