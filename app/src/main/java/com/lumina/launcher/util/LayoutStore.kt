@@ -26,6 +26,10 @@ class LayoutStore(context: Context) {
         get() = decodeString(sp.getString("categories", "[]") ?: "[]")
         set(value) = sp.edit().putString("categories", encodeString(value)).apply()
 
+    var safeApps: List<String>
+        get() = decodeString(sp.getString("safe_apps", "[]") ?: "[]")
+        set(value) = sp.edit().putString("safe_apps", encodeString(value)).apply()
+
     var preset: String
         get() = sp.getString("preset", "Default") ?: "Default"
         set(value) = sp.edit().putString("preset", value).apply()

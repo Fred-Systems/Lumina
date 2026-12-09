@@ -252,6 +252,8 @@ private fun DockSettings(vm: LauncherViewModel) {
         item { SectionTitle("Dock") }
         item { IntSlider("Apps per row", cols, 2..8) { scope.launch { vm.settings.setDockColumns(it) } } }
         item { SwitchRow("Loop dock pages", loop) { scope.launch { vm.settings.setDockLoop(it) } } }
+        item { SwitchRow("Learn my habits", vm.habitLearning.value, "On by default. Lumina learns which apps you open at different times of day, on-device only.") { scope.launch { vm.settings.setHabitLearning(it) } } }
+        item { SwitchRow("Smart dock (time-aware)", vm.smartDockEnabled.value, "First dock page always shows the apps you use most at this time of day, and keeps changing.") { scope.launch { vm.settings.setSmartDock(it) } } }
         item {
             Text("Long-press an app → Add to dock. When there are more apps than fit, swipe the dock to reach page 2 and 3. " +
                     "Enable looping to wrap back to the first page.", fontSize = 12.sp,
@@ -485,6 +487,69 @@ private fun PrivacySettings(vm: LauncherViewModel) {
                     "suggestions, recents, widget pickers and shortcut creation. Your phone's stock Settings app cannot hide " +
                     "apps from Lumina — hide that app here and manage everything in Lumina Settings.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.7f), modifier = Modifier.padding(16.dp))
+        }
+        item { SectionTitle("Safe Mode") }
+        item { SafeModeSettings(vm) }
+        item {
+            Text("Safe Mode is separate from Locked Apps. Set its password (you must confirm it), choose which apps are allowed, " +
+                    "then lock down: only those apps are available and exiting — or changing them — needs the Safe Mode password. " +
+                    "Locked apps stay hidden in Safe Mode too.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.7f), modifier = Modifier.padding(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun SafeModeSettings(vm: LauncherViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val manager = remember { com.lumina.launcher.hidden.SafeModeManager(context) }
+    val pwSet by vm.safePasswordSet.collectAsState()
+    val active by vm.safeModeActive.collectAsState()
+    var pass by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    val safeApps = remember(refreshKey) { manager.safeApps() }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(if (pwSet) "Safe Mode password is set" else "No Safe Mode password yet",
+            fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        OutlinedTextField(pass, { pass = it }, label = { Text("New Safe Mode password") },
+            visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(confirm, { confirm = it }, label = { Text("Confirm password") },
+            visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row {
+            Button(onClick = {
+                scope.launch {
+                    val r = manager.setPassword(pass, confirm)
+                    msg = if (r.isSuccess) { pass = ""; confirm = ""; "Safe Mode password saved" }
+                    else r.exceptionOrNull()?.message
+                }
+            }) { Text("Set / change") }
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(onClick = {
+                scope.launch { manager.removePassword(); msg = "Safe Mode password removed (Safe Mode off)" }
+            }) { Text("Remove") }
+        }
+        msg?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary) }
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = {
+            scope.launch { manager.lockDown(); msg = "Safe Mode locked down — only allowed apps will show" }
+        }, enabled = pwSet && !active) { Text("Lock down into Safe Mode") }
+        if (active) {
+            Text("Safe Mode is currently active. Exit from the Safe Mode screen with its password.",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Allowed apps (${safeApps.size}) — manage the list inside Safe Mode with + (password required):",
+            fontSize = 12.sp)
+        safeApps.forEach { pkg ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(pkg.substringAfterLast('.'), fontSize = 12.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = {
+                    manager.removeSafeApp(pkg); refreshKey++
+                }) { Icon(Icons.Default.Delete, null, Modifier.size(18.dp)) }
+            }
         }
     }
 }
@@ -812,7 +877,7 @@ private fun AboutSettings(vm: LauncherViewModel) {
                 modifier = Modifier.clickable { scope.launch { vm.settings.setWelcomeDone(false) } })
         }
         item {
-            Text("Made for every screen — from large tablets to the 2.8-inch Duoqin F21 Pro. " +
+            Text("Made for every screen — from large tablets to small phones. " +
                     "All data stays on your device except AI requests to your chosen provider and free weather/image services.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.7f), modifier = Modifier.padding(16.dp))
         }

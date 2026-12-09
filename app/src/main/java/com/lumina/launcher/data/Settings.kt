@@ -98,6 +98,12 @@ class Settings(private val context: Context) {
         val CLOCK_24H = boolPref("clock_24h", true)
         val SHOW_SECONDS = boolPref("show_seconds", true)
         val AI_LAUNCHER_SHORTCUT = boolPref("ai_launcher_shortcut", true)
+
+        val HABIT_LEARNING = boolPref("habit_learning", true)
+        val SMART_DOCK = boolPref("smart_dock", true)
+        val SAFE_PW_HASH = stringPref("safe_pw_hash", "")
+        val SAFE_PW_SALT = stringPref("safe_pw_salt", "")
+        val SAFE_MODE_ACTIVE = boolPref("safe_mode_active", false)
     }
 
 
@@ -157,6 +163,11 @@ class Settings(private val context: Context) {
     val clock24h: Flow<Boolean> get() = get(K.CLOCK_24H)
     val showSeconds: Flow<Boolean> get() = get(K.SHOW_SECONDS)
     val categoryIcons: Flow<String> get() = get(K.CATEGORY_ICONS)
+    val habitLearning: Flow<Boolean> get() = get(K.HABIT_LEARNING)
+    val smartDock: Flow<Boolean> get() = get(K.SMART_DOCK)
+    val safePwHash: Flow<String> get() = get(K.SAFE_PW_HASH)
+    val safePwSalt: Flow<String> get() = get(K.SAFE_PW_SALT)
+    val safeModeActive: Flow<Boolean> get() = get(K.SAFE_MODE_ACTIVE)
 
     suspend fun <T> set(key: Pair<Preferences.Key<T>, T>, value: T) {
         context.prefs.edit { it[key.first] = value }
@@ -223,6 +234,11 @@ class Settings(private val context: Context) {
     suspend fun setFlowString(key: String, v: String) = set(kotlin.Pair(stringPreferencesKey(key), v), v)
     suspend fun setSearchWeb(v: Boolean) = set(K.SEARCH_WEB, v)
     suspend fun setLastUpdateCheck(v: Long) = set(K.LAST_UPDATE_CHECK, v)
+    suspend fun setHabitLearning(v: Boolean) = set(K.HABIT_LEARNING, v)
+    suspend fun setSmartDock(v: Boolean) = set(K.SMART_DOCK, v)
+    suspend fun setSafePwHash(v: String) = set(K.SAFE_PW_HASH, v)
+    suspend fun setSafePwSalt(v: String) = set(K.SAFE_PW_SALT, v)
+    suspend fun setSafeModeActive(v: Boolean) = set(K.SAFE_MODE_ACTIVE, v)
 
     suspend fun exportAll(): String {
         val p = context.prefs.data.first()

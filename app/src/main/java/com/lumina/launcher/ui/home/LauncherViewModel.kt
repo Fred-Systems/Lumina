@@ -62,6 +62,14 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     val zmanimLocation = settings.zmanimLocation.stateIn(viewModelScope, SharingStarted.Eagerly, "Jerusalem")
     val clock24h = settings.clock24h.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val showSeconds = settings.showSeconds.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val habitLearning = settings.habitLearning.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val smartDockEnabled = settings.smartDock.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val safeModeActive = settings.safeModeActive.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val safePasswordSet = settings.safePwHash.stateIn(viewModelScope, SharingStarted.Eagerly, "").map { it.isNotBlank() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    private val _smartDockApps = MutableStateFlow<List<String>>(emptyList())
+    val smartDockApps: StateFlow<List<String>> = _smartDockApps.asStateFlow()
 
     val metaFlow: StateFlow<List<AppMetaEntity>> = metaDao.flow().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -77,6 +85,49 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         val loaded = repo.loadApps()
         _apps.value = loaded
         layout.ensureDefaults(loaded.map { it.packageName })
+        recomputeSmartDock()
+    }
+
+    /**
+     * Predicts which apps the user opens at this time of day (last 14 days),
+     * weighted by launches in the current +/-1 hour window plus overall frequency.
+     * Hidden apps are never suggested.
+     */
+    suspend fun recomputeSmartDock() {
+        runCatching {
+            if (!settings.habitLearning.first() || !settings.smartDock.first()) {
+                _smartDockApps.value = emptyList(); return
+            }
+            val now = System.currentTimeMillis()
+            val events = db.usage().eventsSince(now - 14L * 86_400_000L)
+            if (events.isEmpty()) { _smartDockApps.value = emptyList(); return }
+            val cal = java.util.Calendar.getInstance()
+            val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+            val hiddenPkgs = db.hiddenApps().all().map { it.packageName }.toSet()
+            fun hourOf(ts: Long): Int {
+                val c = java.util.Calendar.getInstance(); c.timeInMillis = ts
+                return c.get(java.util.Calendar.HOUR_OF_DAY)
+            }
+            val scores = mutableMapOf<String, Double>()
+            events.forEach { e ->
+                if (e.packageName in hiddenPkgs) return@forEach
+                val h = hourOf(e.start)
+                val windowDist = minOf(kotlin.math.abs(h - hour), 24 - kotlin.math.abs(h - hour))
+                val windowWeight = if (windowDist <= 1) 3.0 else if (windowDist == 2) 1.5 else 0.4
+                val ageDays = (now - e.start).toDouble() / 86_400_000.0
+                val recency = 1.0 / (1.0 + ageDays)
+                scores[e.packageName] = (scores[e.packageName] ?: 0.0) + windowWeight * (0.5 + recency)
+            }
+            _smartDockApps.value = scores.entries
+                .sortedByDescending { it.value }
+                .map { it.key }
+                .filter { pkg -> _apps.value.any { it.packageName == pkg && !it.isHidden } }
+                .take(5)
+        }
+    }
+
+    fun launchSplit(primary: AppInfo, secondary: AppInfo) = viewModelScope.launch {
+        repo.launchSplit(primary.packageName, secondary.packageName)
     }
 
     fun refreshOnResume() = viewModelScope.launch { refresh() }

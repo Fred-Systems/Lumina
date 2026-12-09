@@ -5,6 +5,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -112,6 +113,7 @@ fun AppLongPressSheet(
     var showCategory by remember { mutableStateOf(false) }
     var categoryText by remember { mutableStateOf(app.category) }
     var showIconPicker by remember { mutableStateOf(false) }
+    var showSplitPicker by remember { mutableStateOf(false) }
     var iconPrompt by remember { mutableStateOf("") }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -138,6 +140,7 @@ fun AppLongPressSheet(
             action("Add to home", { Icon(Icons.Default.Add, null) }) { vm.addToHome(app, vm.layout.homePage) }
             action("Add to dock", { Icon(Icons.Default.Home, null) }) { vm.addToDock(app, vm.layout.dockPage) }
             action("Toggle favorite", { Icon(Icons.Default.Star, null) }) { vm.toggleFavorite(app) }
+            action("Open in split screen with…", { Icon(Icons.Default.ViewColumn, null) }) { showSplitPicker = true }
             action("Create shortcut / gesture", { Icon(Icons.Default.Link, null) }) { vm.openSettings() }
             action("Allow in locked shortcuts", { Icon(Icons.Default.Key, null) }) { vm.allowLockedShortcut(app, true) }
             action("Hide app", { Icon(Icons.Default.VisibilityOff, null) }) { vm.hide(app) }
@@ -172,6 +175,28 @@ fun AppLongPressSheet(
             },
             confirmButton = { TextButton(onClick = { vm.setCategory(app, categoryText); showCategory = false }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { showCategory = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showSplitPicker) {
+        AlertDialog(
+            onDismissRequest = { showSplitPicker = false },
+            title = { Text("Split screen with…") },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    items(vm.visibleApps.value.filter { it.packageName != app.packageName }) { other ->
+                        ListItem(
+                            headlineContent = { Text(other.displayLabel) },
+                            leadingContent = { AndroidIcon(other.icon, Modifier.size(36.dp)) },
+                            modifier = Modifier.clickable {
+                                vm.launchSplit(app, other)
+                                showSplitPicker = false
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSplitPicker = false }) { Text("Cancel") } }
         )
     }
 
@@ -226,6 +251,10 @@ fun HomeScreen(
     val dockShape by vm.dockShape.collectAsState()
     val layoutVersion by vm.layoutVersion.collectAsState()
     val dockPages = remember(layoutVersion) { vm.layout.dockPages }
+    val smartDockOn by vm.smartDockEnabled.collectAsState()
+    val smartDockApps by vm.smartDockApps.collectAsState()
+    val displayDockPages = if (smartDockOn && smartDockApps.isNotEmpty())
+        listOf(smartDockApps) + dockPages else dockPages
     val homePages = remember(layoutVersion) { vm.layout.homePages }
     val widgets by LuminaDatabase.get(context).widgets().flow().collectAsState(emptyList())
     var selected by remember { mutableStateOf<AppInfo?>(null) }
@@ -235,7 +264,7 @@ fun HomeScreen(
     val startPage = if (loop && actualHomePages.size > 1) (Int.MAX_VALUE / 4 / actualHomePages.size) * actualHomePages.size else vm.layout.homePage
     val pager = rememberPagerState(initialPage = startPage, pageCount = { pageCount })
 
-    val dockCount = dockPages.ifEmpty { listOf(emptyList()) }.size
+    val dockCount = displayDockPages.ifEmpty { listOf(emptyList()) }.size
     val dockPageCount = if (dockLoop && dockCount > 1) Int.MAX_VALUE / 2 else dockCount
     val dockStart = if (dockLoop && dockCount > 1) (Int.MAX_VALUE / 4 / dockCount) * dockCount else vm.layout.dockPage
     val dockPager = rememberPagerState(initialPage = dockStart, pageCount = { dockPageCount })
@@ -323,7 +352,7 @@ fun HomeScreen(
         Dock(
             vm = vm,
             pagerState = dockPager,
-            pages = dockPages,
+            pages = displayDockPages,
             apps = byPackage,
             columns = dockCols,
             shape = dockShape,

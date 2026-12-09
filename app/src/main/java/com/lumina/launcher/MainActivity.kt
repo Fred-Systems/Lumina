@@ -31,6 +31,7 @@ import com.lumina.launcher.ui.home.HomeScreen
 import com.lumina.launcher.ui.home.LauncherViewModel
 import com.lumina.launcher.ui.search.SearchScreen
 import com.lumina.launcher.ui.settings.HiddenAppsScreen
+import com.lumina.launcher.ui.settings.SafeHomeScreen
 import com.lumina.launcher.ui.settings.SettingsScreen
 import com.lumina.launcher.ui.settings.WelcomeTour
 import com.lumina.launcher.ui.theme.LuminaTheme
@@ -46,7 +47,11 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val theme by vm.themeMode.collectAsState()
-            LuminaTheme(mode = theme) { LauncherRoot(vm) }
+            val safeActive by vm.safeModeActive.collectAsState()
+            val safePwSet by vm.safePasswordSet.collectAsState()
+            LuminaTheme(mode = theme) {
+                if (safeActive && safePwSet) SafeHomeScreen(vm) else LauncherRoot(vm)
+            }
         }
     }
 

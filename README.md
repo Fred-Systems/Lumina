@@ -1,7 +1,7 @@
 # Lumina Launcher
 
 > The launcher that does it all. Beautiful by default, powerful when you want it,
-> and usable on everything from large phones to the 2.8″ Duoqin F21 Pro.
+> and usable on everything from large phones to the smallest screens.
 
 Lumina is a complete Android launcher written in Kotlin with Jetpack Compose. It ships with its
 own full settings app, a locked/hidden apps area with password or biometrics, a large widget library,

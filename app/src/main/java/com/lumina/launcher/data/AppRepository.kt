@@ -9,6 +9,7 @@ import com.lumina.launcher.model.AppInfo
 import com.lumina.launcher.model.IconShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import com.lumina.launcher.data.UsageEventEntity
 import kotlinx.coroutines.withContext
 
 data class ContactResult(val name: String, val number: String, val uri: Uri?)
@@ -71,6 +72,7 @@ class AppRepository(private val context: Context) {
                 context.startActivity(intent)
             }
             metaDao.recordUse(app.packageName, System.currentTimeMillis())
+            recordHabit(app.packageName)
             true
         }.getOrDefault(false)
     }
@@ -134,6 +136,49 @@ class AppRepository(private val context: Context) {
                 .forEach { results.add(FileResult(it.name, Uri.fromFile(it), it.length())) }
         } catch (_: Exception) { }
         results
+    }
+
+    /** Records an app launch for habit learning (time-of-day patterns). On by default. */
+    suspend fun recordHabit(pkg: String) {
+        runCatching {
+            if (!Settings(context).habitLearning.first()) return
+            val now = System.currentTimeMillis()
+            LuminaDatabase.get(context).usage().add(
+                UsageEventEntity(packageName = pkg, start = now, end = now, durationMillis = 0L)
+            )
+        }
+    }
+
+    /** Opens two apps side by side in split screen (multi-window halves). */
+    suspend fun launchSplit(primaryPkg: String, secondaryPkg: String): Boolean = withContext(Dispatchers.Main) {
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N) return@runCatching false
+            val metrics = context.resources.displayMetrics
+            val w = metrics.widthPixels; val h = metrics.heightPixels
+            val landscape = w > h
+            val halfBounds = if (landscape) listOf(
+                android.graphics.Rect(0, 0, w / 2, h),
+                android.graphics.Rect(w / 2, 0, w, h)
+            ) else listOf(
+                android.graphics.Rect(0, 0, w, h / 2),
+                android.graphics.Rect(0, h / 2, w, h)
+            )
+            fun launchInBounds(pkg: String, bounds: android.graphics.Rect): Boolean {
+                val intent = pm.getLaunchIntentForPackage(pkg) ?: return false
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                val options = android.app.ActivityOptions.makeBasic()
+                options.setLaunchBounds(bounds)
+                context.startActivity(intent, options.toBundle())
+                return true
+            }
+            val firstOk = launchInBounds(primaryPkg, halfBounds[0])
+            val secondOk = launchInBounds(secondaryPkg, halfBounds[1])
+            if (firstOk) metaDao.recordUse(primaryPkg, System.currentTimeMillis())
+            if (secondOk) metaDao.recordUse(secondaryPkg, System.currentTimeMillis())
+            if (firstOk) recordHabit(primaryPkg)
+            if (secondOk) recordHabit(secondaryPkg)
+            firstOk && secondOk
+        }.getOrDefault(false)
     }
 
     fun dial(number: String) {
