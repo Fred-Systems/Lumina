@@ -8,6 +8,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.lumina.launcher.model.DrawerLayout
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -66,7 +69,7 @@ fun WelcomeTour(vm: LauncherViewModel, onDone: () -> Unit) {
             if (index < pages.size) {
                 val page = pages[index]
                 Column(
-                    Modifier.fillMaxSize().padding(32.dp),
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -140,7 +143,7 @@ private fun SetupPage(vm: LauncherViewModel, onDone: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -180,6 +183,33 @@ private fun SetupPage(vm: LauncherViewModel, onDone: () -> Unit) {
                     }
                     Switch(smartDock, { scope.launch { vm.settings.setSmartDock(it) } })
                 }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        val drawerChoice by vm.drawerLayout.collectAsState()
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("App drawer style", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text("How swipe-up should look. Change anytime in Settings → App drawer.",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.65f))
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        DrawerLayout.CATEGORIES to "🗂️ Categories",
+                        DrawerLayout.ALL_APPS to "▦ All apps",
+                        DrawerLayout.LIST to "☰ List"
+                    ).forEach { (value, label) ->
+                        FilterChip(
+                            selected = drawerChoice == value,
+                            onClick = { scope.launch { vm.settings.setDrawerLayout(value) } },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Swipe up opens: ${if (vm.swipeUpAction.value == "SEARCH") "Search" else "App drawer"} — change in Settings → Search.",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.6f))
             }
         }
         Spacer(Modifier.height(12.dp))

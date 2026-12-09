@@ -45,7 +45,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     val dockColumns = settings.dockColumns.stateIn(viewModelScope, SharingStarted.Eagerly, 5)
     val drawerLayout = settings.drawerLayout.stateIn(viewModelScope, SharingStarted.Eagerly, DrawerLayout.ALL_APPS)
     val sortMode = settings.sortMode.stateIn(viewModelScope, SharingStarted.Eagerly, SortMode.ALPHABETICAL)
-    val themeMode = settings.themeMode.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.SYSTEM)
+    val themeMode = settings.themeMode.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.DARK)
     val homeShape = settings.homeIconShape.stateIn(viewModelScope, SharingStarted.Eagerly, IconShape.ROUNDED_SQUARE)
     val drawerShape = settings.drawerIconShape.stateIn(viewModelScope, SharingStarted.Eagerly, IconShape.CIRCLE)
     val dockShape = settings.dockIconShape.stateIn(viewModelScope, SharingStarted.Eagerly, IconShape.ROUNDED_SQUARE)
@@ -64,6 +64,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     val showSeconds = settings.showSeconds.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val habitLearning = settings.habitLearning.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val smartDockEnabled = settings.smartDock.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val swipeUpAction = settings.swipeUpAction.stateIn(viewModelScope, SharingStarted.Eagerly, "DRAWER")
     val safeModeActive = settings.safeModeActive.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val safePasswordSet = settings.safePwHash.stateIn(viewModelScope, SharingStarted.Eagerly, "").map { it.isNotBlank() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)

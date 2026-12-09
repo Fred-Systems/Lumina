@@ -2,6 +2,8 @@ package com.lumina.launcher.ai
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -155,12 +157,24 @@ fun AIChatScreen(
                             Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                         ) {
+                            if (!mine) {
+                                Box(Modifier.size(30.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.AutoAwesome, null, Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.primary)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                            }
                             Box(
                                 Modifier
-                                    .widthIn(max = 280.dp)
-                                    .clip(RoundedCornerShape(if (mine) 18.dp else 18.dp))
+                                    .widthIn(max = 270.dp)
+                                    .clip(RoundedCornerShape(
+                                        topStart = 22.dp, topEnd = 22.dp,
+                                        bottomStart = if (mine) 22.dp else 6.dp,
+                                        bottomEnd = if (mine) 6.dp else 22.dp))
                                     .background(if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                                    .padding(12.dp)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
                             ) {
                                 Text(msg.content, color = if (mine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                     fontSize = 14.sp)
@@ -174,20 +188,37 @@ fun AIChatScreen(
                         }
                     }
                 }
+                if (messages.isEmpty()) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Open WhatsApp", "What's the weather today?", "Call Mom", "Hide the Settings app").forEach { s ->
+                            AssistChip(onClick = { input = s; send() }, label = { Text(s, fontSize = 11.sp) },
+                                shape = RoundedCornerShape(18.dp))
+                        }
+                    }
+                }
                 if (notice != null) {
                     Text(notice!!, color = MaterialTheme.colorScheme.error, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp))
                 }
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = input, onValueChange = { input = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("Ask anything, or say “open WhatsApp”…") },
-                        singleLine = true,
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { send() })
-                    )
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(28.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f))) {
+                        OutlinedTextField(
+                            value = input, onValueChange = { input = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Ask anything, or say “open WhatsApp”…", fontSize = 13.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(28.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                                unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { send() })
+                        )
+                    }
                     Spacer(Modifier.width(8.dp))
-                    FloatingActionButton(onClick = { send() }, modifier = Modifier.size(52.dp)) {
+                    FloatingActionButton(onClick = { send() }, modifier = Modifier.size(52.dp),
+                        shape = androidx.compose.foundation.shape.CircleShape) {
                         Icon(Icons.Default.Send, "Send")
                     }
                 }

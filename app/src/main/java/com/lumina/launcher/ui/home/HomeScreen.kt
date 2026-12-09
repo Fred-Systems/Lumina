@@ -23,6 +23,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -42,13 +45,15 @@ import kotlin.math.absoluteValue
 
 @Composable
 fun AndroidIcon(drawable: Drawable?, modifier: Modifier = Modifier) {
-    val bitmap = remember(drawable) {
-        runCatching { drawable?.toBitmap(192, 192) }.getOrNull()
-    }
-    if (bitmap != null) {
-        Image(bitmap.asImageBitmap(), contentDescription = null, modifier = modifier, contentScale = ContentScale.FillBounds)
-    } else {
+    if (drawable == null) {
         Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+    } else {
+        AsyncImage(
+            model = drawable,
+            contentDescription = null,
+            modifier = modifier,
+            contentScale = ContentScale.Crop
+        )
     }
 }
 
@@ -233,7 +238,8 @@ fun HomeScreen(
     vm: LauncherViewModel,
     onOpenSearch: () -> Unit,
     onOpenAi: () -> Unit,
-    onOpenHidden: () -> Unit
+    onOpenHidden: () -> Unit,
+    onOpenDrawer: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -258,6 +264,10 @@ fun HomeScreen(
     val homePages = remember(layoutVersion) { vm.layout.homePages }
     val widgets by LuminaDatabase.get(context).widgets().flow().collectAsState(emptyList())
     var selected by remember { mutableStateOf<AppInfo?>(null) }
+    val homeWpUri by settings.wallpaperHomeUri.collectAsState("")
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val effHomeCols = minOf(homeCols, if (screenWidthDp < 340) 3 else if (screenWidthDp < 400) 4 else 8).coerceAtLeast(2)
+    val effIconSize = if (screenWidthDp < 340) (iconSize * 0.85f).toInt() else iconSize
 
     val actualHomePages = homePages.ifEmpty { listOf(emptyList()) }
     val pageCount = if (loop && actualHomePages.size > 1) Int.MAX_VALUE / 2 else actualHomePages.size
@@ -278,19 +288,32 @@ fun HomeScreen(
         vm.setDockPage(p.coerceIn(0, (dockCount - 1).coerceAtLeast(0)))
     }
 
+    val swipeAction by vm.swipeUpAction.collectAsState()
     val nested = remember {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y < -140) onOpenSearch()
+                if (source == NestedScrollSource.UserInput && available.y < -140) {
+                    if (swipeAction == "SEARCH") onOpenSearch() else onOpenDrawer()
+                }
                 return Offset.Zero
             }
         }
     }
 
     Box(Modifier.fillMaxSize().nestedScroll(nested)) {
+        if (homeWpUri.startsWith("http") || homeWpUri.startsWith("content://")) {
+            AsyncImage(model = homeWpUri, contentDescription = null,
+                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Box(Modifier.fillMaxSize().background(
+            Brush.verticalGradient(
+                listOf(Color.Transparent, MaterialTheme.colorScheme.background.copy(alpha = 0.25f), MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
+            )))
         HorizontalPager(state = pager) { page ->
             val real = if (pageCount == Int.MAX_VALUE / 2) page % actualHomePages.size else page
-            Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 44.dp)) {
+            Column(Modifier.fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 8.dp, end = 8.dp, top = 66.dp, bottom = 150.dp)) {
                 if (widgets.isNotEmpty()) {
                     Row(
                         Modifier
@@ -301,7 +324,7 @@ fun HomeScreen(
                         widgets.filter { it.page == real }.forEach { w ->
                             WidgetHost(
                                 type = runCatching { WidgetType.valueOf(w.type) }.getOrDefault(WidgetType.DIGITAL_CLOCK),
-                                modifier = Modifier.width(220.dp).padding(end = 8.dp),
+                                modifier = Modifier.width(230.dp).heightIn(max = 172.dp).padding(end = 8.dp),
                                 settings = settings, onOpenSearch = onOpenSearch, onOpenAi = onOpenAi
                             )
                         }
@@ -309,7 +332,7 @@ fun HomeScreen(
                 }
                 val pkgs = actualHomePages.getOrElse(real) { emptyList() }
                 val apps = pkgs.mapNotNull { p -> byPackage.firstOrNull { it.packageName == p } }
-                val columns = homeCols.coerceAtLeast(1)
+                val columns = effHomeCols.coerceAtLeast(1)
                 val rows = homeRows.coerceAtLeast(1)
                 Column(Modifier.fillMaxWidth()) {
                     repeat(rows) { r ->
@@ -319,7 +342,7 @@ fun HomeScreen(
                                 if (index < apps.size) {
                                     val app = apps[index]
                                     AppIcon(
-                                        app = app, shape = shape, size = iconSize,
+                                        app = app, shape = shape, size = effIconSize,
                                         showLabel = labels, labelSize = labelSize,
                                         onClick = { vm.launch(app) },
                                         onLongClick = { selected = app },

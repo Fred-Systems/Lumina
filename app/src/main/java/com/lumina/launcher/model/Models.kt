@@ -31,7 +31,7 @@ enum class IconShape(val label: String) {
 
 enum class DrawerLayout(val label: String) {
     ALL_APPS("All apps"), CATEGORIES("Categories"), GRID_PACK("Custom grid"),
-    FAVORITES("Favorites only")
+    FAVORITES("Favorites only"), LIST("List")
 }
 
 enum class SortMode(val label: String) {

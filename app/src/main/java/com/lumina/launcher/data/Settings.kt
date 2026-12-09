@@ -31,7 +31,7 @@ class Settings(private val context: Context) {
 
         val DRAWER_LAYOUT = stringPref("drawer_layout", DrawerLayout.ALL_APPS.name)
         val SORT_MODE = stringPref("sort_mode", SortMode.ALPHABETICAL.name)
-        val THEME_MODE = stringPref("theme_mode", ThemeMode.SYSTEM.name)
+        val THEME_MODE = stringPref("theme_mode", ThemeMode.DARK.name)
         val HOME_ICON_SHAPE = stringPref("home_icon_shape", IconShape.ROUNDED_SQUARE.name)
         val DRAWER_ICON_SHAPE = stringPref("drawer_icon_shape", IconShape.CIRCLE.name)
         val DOCK_ICON_SHAPE = stringPref("dock_icon_shape", IconShape.ROUNDED_SQUARE.name)
@@ -104,6 +104,7 @@ class Settings(private val context: Context) {
         val SAFE_PW_HASH = stringPref("safe_pw_hash", "")
         val SAFE_PW_SALT = stringPref("safe_pw_salt", "")
         val SAFE_MODE_ACTIVE = boolPref("safe_mode_active", false)
+        val SWIPE_UP_ACTION = stringPref("swipe_up_action", "DRAWER")
     }
 
 
@@ -168,6 +169,9 @@ class Settings(private val context: Context) {
     val safePwHash: Flow<String> get() = get(K.SAFE_PW_HASH)
     val safePwSalt: Flow<String> get() = get(K.SAFE_PW_SALT)
     val safeModeActive: Flow<Boolean> get() = get(K.SAFE_MODE_ACTIVE)
+    val swipeUpAction: Flow<String> get() = get(K.SWIPE_UP_ACTION)
+    val wallpaperHomeUri: Flow<String> get() = get(K.WALLPAPER_HOME_URI)
+    val wallpaperDrawerUri: Flow<String> get() = get(K.WALLPAPER_DRAWER_URI)
 
     suspend fun <T> set(key: Pair<Preferences.Key<T>, T>, value: T) {
         context.prefs.edit { it[key.first] = value }
@@ -239,6 +243,7 @@ class Settings(private val context: Context) {
     suspend fun setSafePwHash(v: String) = set(K.SAFE_PW_HASH, v)
     suspend fun setSafePwSalt(v: String) = set(K.SAFE_PW_SALT, v)
     suspend fun setSafeModeActive(v: Boolean) = set(K.SAFE_MODE_ACTIVE, v)
+    suspend fun setSwipeUpAction(v: String) = set(K.SWIPE_UP_ACTION, v)
 
     suspend fun exportAll(): String {
         val p = context.prefs.data.first()

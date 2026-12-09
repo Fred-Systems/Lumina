@@ -1,18 +1,25 @@
 package com.lumina.launcher.ui.search
 
-import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumina.launcher.data.AppRepository
@@ -23,12 +30,6 @@ import com.lumina.launcher.data.Settings
 import com.lumina.launcher.model.AppInfo
 import com.lumina.launcher.ui.home.AndroidIcon
 import com.lumina.launcher.ui.home.LauncherViewModel
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.*
 
 object T9 {
     private val map = mapOf(
@@ -56,7 +57,6 @@ fun SearchScreen(
     onOpenAi: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val repo = remember { AppRepository(context) }
     val settings = remember { Settings(context) }
     val apps by vm.visibleApps.collectAsState()
@@ -88,10 +88,7 @@ fun SearchScreen(
     }
 
     LaunchedEffect(digitsOnly, autoOpen) {
-        if (digitsOnly && autoOpen && !dialed) {
-            dialed = true
-            repo.dial(query)
-        }
+        if (digitsOnly && autoOpen && !dialed) { dialed = true; repo.dial(query) }
         if (!digitsOnly) dialed = false
     }
 
@@ -100,58 +97,112 @@ fun SearchScreen(
         else if (digitsOnly) apps.filter { T9.matches(it.displayLabel, query.filter { it.isDigit() }) }
         else apps.filter { it.displayLabel.contains(query, true) }
     }
+    val recentApps = remember(apps) { apps.sortedByDescending { it.lastUsed }.take(8) }
+    val suggested = remember(apps) { apps.sortedByDescending { it.usageCount }.take(8) }
+    val gradient = Brush.horizontalGradient(
+        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary))
 
-    val recentApps = remember(apps) { apps.sortedByDescending { it.lastUsed }.take(6) }
-    val suggested = remember(apps) { apps.sortedByDescending { it.usageCount }.take(6) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(52.dp))
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Spacer(Modifier.height(28.dp))
-        OutlinedTextField(
-            value = query, onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(if (t9) "Search apps, people, files — or dial a number…" else "Search…") },
-            leadingIcon = { Icon(Icons.Default.Search, null) },
-            trailingIcon = {
-                Row {
-                    if (query.isNotBlank()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, null) }
-                    IconButton(onClick = onClose) { Icon(Icons.Default.ExpandMore, null) }
-                }
-            },
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Text),
-            singleLine = true,
-            colors = OutlinedTextFieldDefaults.colors()
-        )
+        // Big modern pill search bar
+        Box(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(32.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f))
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text(if (t9) "Search everything, or dial…" else "Search everything…", fontSize = 15.sp) },
+                    leadingIcon = { Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary) },
+                    trailingIcon = {
+                        Row {
+                            if (query.isNotBlank())
+                                IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, null) }
+                            IconButton(onClick = onClose) { Icon(Icons.Default.ExpandMore, "Close search") }
+                        }
+                    },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent
+                    )
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val chips = listOf(
+                "✨ Ask AI" to { onOpenAi(query) },
+                "📱 Apps" to {},
+                "👤 People" to {},
+                "💬 Messages" to {},
+                "📁 Files" to {},
+                "🌐 Web" to {}
+            )
+            chips.forEach { (label, action) ->
+                AssistChip(
+                    onClick = action,
+                    label = { Text(label, fontSize = 12.sp) },
+                    shape = RoundedCornerShape(20.dp)
+                )
+            }
+        }
 
         if (query.isBlank()) {
-            LazyColumn(Modifier.fillMaxSize().padding(top = 12.dp)) {
+            LazyColumn(Modifier.fillMaxSize().padding(top = 14.dp)) {
                 if (suggestions && suggested.isNotEmpty()) {
-                    item { SectionLabel("Suggestions") }
-                    items(suggested) { AppRow(it, vm) }
+                    item { SectionLabel("✨ Suggested for you") }
+                    item {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            suggested.forEach { app -> SuggestionCard(app, vm) }
+                        }
+                    }
                 }
                 if (recents && recentApps.isNotEmpty()) {
-                    item { SectionLabel("Recent") }
+                    item { SectionLabel("🕒 Recent") }
                     items(recentApps) { AppRow(it, vm) }
                 }
                 item {
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = { onOpenAi("") }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.AutoAwesome, null); Spacer(Modifier.width(8.dp)); Text("Ask AI anything")
+                    Spacer(Modifier.height(14.dp))
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                            .background(gradient).clickable { onOpenAi("") }.padding(18.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.AutoAwesome, null, tint = Color.White)
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text("Ask AI anything", color = Color.White, fontWeight = FontWeight.Bold)
+                                Text("Chat, remember, and control your phone", color = Color.White.copy(0.85f), fontSize = 11.sp)
+                            }
+                        }
                     }
                 }
             }
             return@Column
         }
 
-        LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(top = 10.dp)) {
             if (digitsOnly) {
                 item {
-                    Card(modifier = Modifier.fillMaxWidth().clickable { repo.dial(query) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)) {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Call, null, tint = MaterialTheme.colorScheme.onPrimary)
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                            .background(gradient).clickable { repo.dial(query) }.padding(18.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Call, null, tint = Color.White)
                             Spacer(Modifier.width(12.dp))
-                            Text("Call $query", color = MaterialTheme.colorScheme.onPrimary, fontSize = 18.sp)
+                            Text("Call $query", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                    Spacer(Modifier.height(10.dp))
                 }
             }
             if (appsEnabled && matchedApps.isNotEmpty()) {
@@ -161,41 +212,56 @@ fun SearchScreen(
             if (contacts.isNotEmpty()) {
                 item { SectionLabel("Contacts") }
                 items(contacts) { c ->
-                    ListItem(headlineContent = { Text(c.name) }, supportingContent = { Text(c.number) },
-                        leadingContent = { Icon(Icons.Default.Person, null) },
-                        modifier = Modifier.clickable { repo.dial(c.number) })
+                    ResultCard(Icons.Default.Person, c.name, c.number) { repo.dial(c.number) }
                 }
             }
             if (messages.isNotEmpty()) {
                 item { SectionLabel("Messages") }
                 items(messages) { m ->
-                    ListItem(headlineContent = { Text(m.address) }, supportingContent = { Text(m.body, maxLines = 1) },
-                        leadingContent = { Icon(Icons.Default.Message, null) })
+                    ResultCard(Icons.Default.Message, m.address, m.body) {}
                 }
             }
             if (files.isNotEmpty()) {
                 item { SectionLabel("Files") }
                 items(files) { f ->
-                    ListItem(headlineContent = { Text(f.name) }, supportingContent = { Text("${f.size / 1024} KB") },
-                        leadingContent = { Icon(Icons.Default.InsertDriveFile, null) })
+                    ResultCard(Icons.Default.InsertDriveFile, f.name, "${f.size / 1024} KB") {}
+                }
+            }
+            if (matchedApps.isEmpty() && contacts.isEmpty() && messages.isEmpty() && files.isEmpty() && !digitsOnly) {
+                item {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.SearchOff, null, Modifier.size(44.dp),
+                            tint = MaterialTheme.colorScheme.onSurface.copy(0.4f))
+                        Spacer(Modifier.height(8.dp))
+                        Text("Nothing found for “$query”", color = MaterialTheme.colorScheme.onSurface.copy(0.6f))
+                    }
                 }
             }
             if (webEnabled) {
                 item {
+                    Spacer(Modifier.height(8.dp))
                     OutlinedButton(onClick = {
                         val i = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
                             data = android.net.Uri.parse("https://www.google.com/search?q=${java.net.URLEncoder.encode(query, "UTF-8")}")
                             addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
                         context.startActivity(i)
-                    }, modifier = Modifier.fillMaxWidth()) {
+                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
                         Icon(Icons.Default.Public, null); Spacer(Modifier.width(8.dp)); Text("Search web for “$query”")
                     }
                 }
             }
             item {
-                Button(onClick = { onOpenAi(query) }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.AutoAwesome, null); Spacer(Modifier.width(8.dp)); Text("Ask AI about “$query”")
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                        .background(gradient).clickable { onOpenAi(query) }.padding(18.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AutoAwesome, null, tint = Color.White)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Ask AI about “$query”", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -205,15 +271,63 @@ fun SearchScreen(
 @Composable
 private fun SectionLabel(text: String) {
     Text(text.uppercase(), style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 10.dp))
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(vertical = 12.dp))
+}
+
+@Composable
+private fun SuggestionCard(app: AppInfo, vm: LauncherViewModel) {
+    Column(
+        Modifier.width(84.dp).clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+            .clickable { vm.launch(app) }.padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        AndroidIcon(app.icon, Modifier.size(44.dp).clip(CircleShape))
+        Spacer(Modifier.height(6.dp))
+        Text(app.displayLabel, fontSize = 10.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
 }
 
 @Composable
 private fun AppRow(app: AppInfo, vm: LauncherViewModel) {
-    ListItem(
-        headlineContent = { Text(app.displayLabel) },
-        supportingContent = { Text(app.category) },
-        leadingContent = { AndroidIcon(app.icon, Modifier.size(36.dp)) },
-        modifier = Modifier.clickable { vm.launch(app) }
-    )
+    Box(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .clickable { vm.launch(app) }
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            AndroidIcon(app.icon, Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(app.displayLabel, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(app.category, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.6f))
+            }
+            Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurface.copy(0.35f))
+        }
+    }
+}
+
+@Composable
+private fun ResultCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .clickable { onClick() }
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(subtitle, fontSize = 11.sp, maxLines = 1,
+                    color = MaterialTheme.colorScheme.onSurface.copy(0.6f))
+            }
+        }
+    }
 }

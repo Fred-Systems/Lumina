@@ -140,11 +140,17 @@ private fun IntSlider(label: String, value: Int, range: IntRange, onChanged: (In
 
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, subtitle: String? = null, onChanged: (Boolean) -> Unit) {
-    ListItem(
-        headlineContent = { Text(label, fontSize = 14.sp) },
-        supportingContent = subtitle?.let { { Text(it, fontSize = 11.sp) } },
-        trailingContent = { Switch(checked, onChanged) }
-    )
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+    ) {
+        ListItem(
+            headlineContent = { Text(label, fontSize = 14.sp) },
+            supportingContent = subtitle?.let { { Text(it, fontSize = 11.sp) } },
+            trailingContent = { Switch(checked, onChanged) }
+        )
+    }
 }
 
 @Composable
@@ -263,6 +269,45 @@ private fun DockSettings(vm: LauncherViewModel) {
 }
 
 @Composable
+private fun DeviceThemeControls(context: Context) {
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf("") }
+    fun applyDeviceTheme(modeName: String) {
+        val mode = when (modeName) {
+            "Dark" -> 2 // UiModeManager.MODE_NIGHT_YES
+            "Light" -> 1 // UiModeManager.MODE_NIGHT_NO
+            else -> 0 // UiModeManager.MODE_NIGHT_AUTO
+        }
+        try {
+            val um = context.getSystemService("uimode") ?: throw IllegalStateException("UiMode service unavailable")
+            val cls = Class.forName("android.app.UiModeManager")
+            cls.getMethod("setNightMode", Int::class.javaPrimitiveType).invoke(um, mode)
+            status = "Device theme set to $modeName"
+        } catch (e: Exception) {
+            status = "Android only lets system apps set the whole-device theme directly. " +
+                "Opening Display settings — set Dark theme there, or grant Lumina the WRITE_SECURE_SETTINGS permission via adb."
+            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS).apply {
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+        }
+    }
+    Column(Modifier.padding(16.dp)) {
+        Text("Also switch the entire phone (other apps included) between Light, Dark and Auto.",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.7f))
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Light", "Dark", "Auto").forEach { name ->
+                Button(onClick = { applyDeviceTheme(name) }) { Text(name) }
+            }
+        }
+        if (status.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(status, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
 private fun AppearanceSettings(vm: LauncherViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -292,8 +337,10 @@ private fun AppearanceSettings(vm: LauncherViewModel) {
                 }
             })
         }
-        item { Text("Includes Light, Dark, Midnight, AMOLED, Sunrise, Forest, Ocean, Lavender, Monochrome, auto by time and auto by weather.",
+        item { Text("Includes Light, Dark, Midnight, AMOLED, Sunrise, Forest, Ocean, Lavender, Monochrome, auto by time and auto by weather. Dark is the default.",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.6f), modifier = Modifier.padding(16.dp)) }
+        item { SectionTitle("Whole-device theme") }
+        item { DeviceThemeControls(context) }
         item { SectionTitle("Wallpaper mode") }
         item {
             ListItem(headlineContent = { Text("Behavior") }, trailingContent = {
@@ -327,6 +374,34 @@ private fun AppearanceSettings(vm: LauncherViewModel) {
                             modifier = Modifier.background(Color.Black.copy(0.4f)).fillMaxWidth().padding(4.dp))
                     }
                 }
+            }
+        }
+        item { SectionTitle("AI wallpaper (free, no sign-up)") }
+        item {
+            var prompt by remember { mutableStateOf("") }
+            var target by remember(wallpaperTarget) { mutableStateOf(WallpaperTarget.HOME) }
+            Column(Modifier.padding(16.dp)) {
+                Text("Describe any wallpaper — nature, ocean, sunset, space… Lumina generates it with a free image service (no account or key).",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.7f))
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(prompt, { prompt = it }, label = { Text("e.g. misty pine forest at sunrise, cinematic") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WallpaperTarget.entries.filter { it != WallpaperTarget.ALL }.forEach { t ->
+                        FilterChip(selected = target == t, onClick = { target = t }, label = { Text(t.label) })
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = {
+                    if (prompt.isBlank()) return@Button
+                    val encoded = java.net.URLEncoder.encode(prompt, "UTF-8")
+                    val url = "https://image.pollinations.ai/prompt/$encoded?width=1080&height=1920&seed=${(Math.random() * 100000).toInt()}&nologo=true&enhance=true"
+                    scope.launch {
+                        wpHelper.apply(target, Uri.parse(url))
+                        vm.settings.setWallpaperUri(target, url)
+                    }
+                }, enabled = prompt.isNotBlank()) { Text("Generate & apply to ${target.label}") }
             }
         }
         item { Text("Choose Weather mode to switch to a matching wallpaper automatically, or Daily for a fresh look each day.",
@@ -623,7 +698,18 @@ private fun SearchSettings(vm: LauncherViewModel) {
         item { SwitchRow("Files (needs permission)", files) { scope.launch { s.setSearchFiles(it) } } }
         item { SwitchRow("Web search", web) { scope.launch { s.setSearchWeb(it) } } }
         item { SectionTitle("Behavior") }
-        item { SwitchRow("Swipe up to search", swipe) { scope.launch { s.setSwipeUpSearch(it) } } }
+        item { SwitchRow("Swipe up gesture enabled", swipe) { scope.launch { s.setSwipeUpSearch(it) } } }
+        item {
+            val swipeAction by vm.swipeUpAction.collectAsState()
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text("Swipe up opens", fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = swipeAction == "DRAWER", onClick = { scope.launch { s.setSwipeUpAction("DRAWER") } }, label = { Text("App drawer") })
+                    FilterChip(selected = swipeAction == "SEARCH", onClick = { scope.launch { s.setSwipeUpAction("SEARCH") } }, label = { Text("Search") })
+                }
+            }
+        }
         item { SwitchRow("T9 dialing", t9, "Typing numbers searches names and dials instantly") { scope.launch { s.setT9Dialing(it) } } }
         item { SwitchRow("Open dialer automatically", auto, "After typing a phone number") { scope.launch { s.setT9AutoOpen(it) } } }
         item { SwitchRow("Show recents", recents) { scope.launch { s.setFlowBool("recents_enabled", it) } } }

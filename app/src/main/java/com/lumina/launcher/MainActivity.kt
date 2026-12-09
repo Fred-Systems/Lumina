@@ -2,6 +2,7 @@ package com.lumina.launcher
 
 import android.content.Intent
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
@@ -76,6 +77,23 @@ private fun LauncherRoot(vm: LauncherViewModel) {
     var showTour by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
 
+    val swipeAction by vm.swipeUpAction.collectAsState()
+
+    BackHandler(enabled = true) {
+        when {
+            showAi -> showAi = false
+            showSearch -> showSearch = false
+            showHidden -> showHidden = false
+            showSettings -> showSettings = false
+            showTour -> {
+                scope.launch { vm.settings.setWelcomeDone(true) }
+                showTour = false
+            }
+            pager.currentPage == 1 -> scope.launch { pager.animateScrollToPage(0) }
+            else -> Unit // on the home screen: stay (never exit the launcher with Back)
+        }
+    }
+
     LaunchedEffect(welcome) { if (!welcome) showTour = true }
     LaunchedEffect(showSearch) { if (showSearch) pager.animateScrollToPage(0) }
 
@@ -86,7 +104,8 @@ private fun LauncherRoot(vm: LauncherViewModel) {
                     vm = vm,
                     onOpenSearch = { showSearch = true },
                     onOpenAi = { aiPrompt = ""; showAi = true },
-                    onOpenHidden = { showHidden = true }
+                    onOpenHidden = { showHidden = true },
+                    onOpenDrawer = { scope.launch { pager.animateScrollToPage(1) } }
                 )
             } else {
                 AppDrawer(vm = vm, onOpenSearch = { showSearch = true })
@@ -104,14 +123,17 @@ private fun LauncherRoot(vm: LauncherViewModel) {
 
         if (pager.currentPage == 0) {
             Text(
-                "Swipe up for search  ·  Swipe left for apps",
+                "Swipe up for ${if (swipeAction == "SEARCH") "search" else "app drawer"}  ·  Swipe left for apps",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.45f),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 4.dp)
                     .pointerInput(Unit) {
                         detectVerticalDragGestures { _, dragAmount ->
-                            if (dragAmount < -8) showSearch = true
+                            if (dragAmount < -8) {
+                                if (swipeAction == "SEARCH") showSearch = true
+                                else scope.launch { pager.animateScrollToPage(1) }
+                            }
                         }
                     }
             )
