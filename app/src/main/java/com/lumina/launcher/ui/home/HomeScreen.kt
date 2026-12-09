@@ -1,12 +1,14 @@
 package com.lumina.launcher.ui.home
 
 import android.graphics.drawable.Drawable
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.NestedScrollSource
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,7 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -37,13 +41,13 @@ import kotlin.math.absoluteValue
 
 @Composable
 fun AndroidIcon(drawable: Drawable?, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        drawable?.let {
-            val w = size.width.toInt(); val h = size.height.toInt()
-            if (w <= 0 || h <= 0) return@Canvas
-            it.setBounds(0, 0, w, h)
-            drawIntoCanvas { canvas -> it.draw(canvas.nativeCanvas) }
-        }
+    val bitmap = remember(drawable) {
+        runCatching { drawable?.toBitmap(192, 192) }.getOrNull()
+    }
+    if (bitmap != null) {
+        Image(bitmap.asImageBitmap(), contentDescription = null, modifier = modifier, contentScale = ContentScale.FillBounds)
+    } else {
+        Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
     }
 }
 
@@ -125,18 +129,18 @@ fun AppLongPressSheet(
                     modifier = Modifier.clickable { click(); onDismiss() }
                 )
             }
-            action("Launcher settings", { Icon(androidx.compose.material.icons.Icons.Default.Home, null) }) { vm.openSettings() }
-            action("Phone settings (Lumina)", { Icon(androidx.compose.material.icons.Icons.Default.Settings, null) }) { vm.openSettings() }
-            action("Hidden apps", { Icon(androidx.compose.material.icons.Icons.Default.Lock, null) }) { vm.openSettings() }
-            action("Rename app", { Icon(androidx.compose.material.icons.Icons.Default.Edit, null) }) { showRename = true }
-            action("Change icon", { Icon(androidx.compose.material.icons.Icons.Default.PhotoCamera, null) }) { showIconPicker = true }
-            action("Rename / pick category", { Icon(androidx.compose.material.icons.Icons.Default.Category, null) }) { showCategory = true }
-            action("Add to home", { Icon(androidx.compose.material.icons.Icons.Default.Add, null) }) { vm.addToHome(app, vm.layout.homePage) }
-            action("Add to dock", { Icon(androidx.compose.material.icons.Icons.Default.Home, null) }) { vm.addToDock(app, vm.layout.dockPage) }
-            action("Toggle favorite", { Icon(androidx.compose.material.icons.Icons.Default.Star, null) }) { vm.toggleFavorite(app) }
-            action("Create shortcut / gesture", { Icon(androidx.compose.material.icons.Icons.Default.Link, null) }) { vm.openSettings() }
-            action("Allow in locked shortcuts", { Icon(androidx.compose.material.icons.Icons.Default.Key, null) }) { vm.allowLockedShortcut(app, true) }
-            action("Hide app", { Icon(androidx.compose.material.icons.Icons.Default.VisibilityOff, null) }) { vm.hide(app) }
+            action("Launcher settings", { Icon(Icons.Default.Home, null) }) { vm.openSettings() }
+            action("Phone settings (Lumina)", { Icon(Icons.Default.Settings, null) }) { vm.openSettings() }
+            action("Hidden apps", { Icon(Icons.Default.Lock, null) }) { vm.openSettings() }
+            action("Rename app", { Icon(Icons.Default.Edit, null) }) { showRename = true }
+            action("Change icon", { Icon(Icons.Default.PhotoCamera, null) }) { showIconPicker = true }
+            action("Rename / pick category", { Icon(Icons.Default.Category, null) }) { showCategory = true }
+            action("Add to home", { Icon(Icons.Default.Add, null) }) { vm.addToHome(app, vm.layout.homePage) }
+            action("Add to dock", { Icon(Icons.Default.Home, null) }) { vm.addToDock(app, vm.layout.dockPage) }
+            action("Toggle favorite", { Icon(Icons.Default.Star, null) }) { vm.toggleFavorite(app) }
+            action("Create shortcut / gesture", { Icon(Icons.Default.Link, null) }) { vm.openSettings() }
+            action("Allow in locked shortcuts", { Icon(Icons.Default.Key, null) }) { vm.allowLockedShortcut(app, true) }
+            action("Hide app", { Icon(Icons.Default.VisibilityOff, null) }) { vm.hide(app) }
         }
     }
 

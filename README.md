@@ -93,7 +93,7 @@ provider you choose. Weather and generated icons use free public services withou
 
 ## Repository notes
 
-This folder is ready to be pushed to GitHub as `lumina-launcher/Lumina` (the default repo used by
+This folder is ready to be pushed to GitHub as `Fred-Systems/Lumina` (the default repo used by
 the in-app updater). Change it in **Settings → Updates** if you fork it. Release APKs attached to
 GitHub releases are picked up automatically by the updater.
 

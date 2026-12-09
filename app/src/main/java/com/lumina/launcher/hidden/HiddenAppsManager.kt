@@ -14,6 +14,7 @@ import com.lumina.launcher.data.LuminaDatabase
 import com.lumina.launcher.data.Settings
 import com.lumina.launcher.data.HiddenAppEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory

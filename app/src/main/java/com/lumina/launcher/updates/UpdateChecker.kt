@@ -3,7 +3,6 @@ package com.lumina.launcher.updates
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -14,7 +13,6 @@ import com.lumina.launcher.R
 import com.lumina.launcher.data.Settings
 import com.lumina.launcher.data.prefs
 import com.lumina.launcher.wallpaper.WallpaperWorker
-import com.squareup.moshi.Json
 import com.squareup.moshi.JsonAdapter
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -46,22 +44,30 @@ class UpdateChecker(private val context: Context) {
         moshi.adapter(com.squareup.moshi.Types.newParameterizedType(List::class.java, GithubRelease::class.java))
 
     suspend fun check(repo: String? = null): Result<GithubRelease?> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val repoName = repo ?: settings.updateRepo.first()
             val req = Request.Builder()
                 .url("https://api.github.com/repos/$repoName/releases?per_page=1")
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "LuminaLauncher/${BuildConfig.VERSION_NAME}")
                 .build()
+            var httpFailure: Exception? = null
             val releases = client.newCall(req).execute().use { response ->
-                if (!response.isSuccessful) return@withContext Result.failure(Exception("HTTP ${response.code}"))
-                adapter.fromJson(response.body!!.source()) ?: emptyList()
+                if (!response.isSuccessful) {
+                    httpFailure = Exception("HTTP ${response.code}")
+                    emptyList()
+                } else adapter.fromJson(response.body!!.source()) ?: emptyList()
             }
-            val latest = releases.firstOrNull() ?: return@withContext Result.success(null)
+            httpFailure?.let { return@withContext Result.failure(it) }
+            val latest = releases.firstOrNull()
+            if (latest == null) return@withContext Result.success(null)
             settings.setLastUpdateCheck(System.currentTimeMillis())
             val newer = compareVersion(latest.tag_name, BuildConfig.VERSION_NAME) > 0
             if (newer) Result.success(latest) else Result.success(null)
-        }.onFailure { Log.e("LuminaUpdate", "check failed", it) }
+        } catch (e: Exception) {
+            Log.e("LuminaUpdate", "check failed", e)
+            Result.failure(e)
+        }
     }
 
     fun apkAsset(release: GithubRelease): GithubAsset? =
@@ -84,7 +90,7 @@ class UpdateChecker(private val context: Context) {
                 context.packageManager.canRequestPackageInstalls()
 
     fun requestInstallPermission() {
-        val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+        val i = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
             data = Uri.parse("package:${context.packageName}")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }

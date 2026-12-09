@@ -155,7 +155,7 @@ interface WidgetDao {
 
 @Database(
     entities = [HiddenAppEntity::class, AppMetaEntity::class, ShortcutEntity::class,
-        ChatThreadEntity::class, ChatMessage::class, UsageEventEntity::class, WidgetEntity::class],
+        ChatThreadEntity::class, ChatMessageEntity::class, UsageEventEntity::class, WidgetEntity::class],
     version = 1,
     exportSchema = false
 )

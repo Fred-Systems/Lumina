@@ -15,6 +15,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import androidx.fragment.app.FragmentActivity
 import com.lumina.launcher.data.HiddenAppEntity
 import com.lumina.launcher.hidden.HiddenAppsManager
@@ -27,7 +29,7 @@ fun HiddenAppsScreen(vm: LauncherViewModel, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val manager = remember { HiddenAppsManager(context) }
-    val hidden by vm.hiddenEntities.collectAsState()
+    val hidden by vm.hiddenEntities.collectAsState(emptyList())
     val hasPassword by vm.passwordConfigured.collectAsState(false)
     val unlocked by vm.unlockedAt.collectAsState()
     val timeout by vm.settings.lockTimeout.collectAsState(60_000)

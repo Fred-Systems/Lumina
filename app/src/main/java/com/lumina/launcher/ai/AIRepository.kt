@@ -2,7 +2,9 @@ package com.lumina.launcher.ai
 
 import android.content.Context
 import com.lumina.launcher.data.AppRepository
+import com.lumina.launcher.data.ChatThreadEntity
 import com.lumina.launcher.data.LuminaDatabase
+import com.lumina.launcher.data.toEntity
 import com.lumina.launcher.data.Settings
 import com.lumina.launcher.model.*
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -24,7 +26,7 @@ sealed class AiResult {
 
 class AIRepository(private val context: Context) {
     private val settings = Settings(context)
-    private val client = OkHttpClient.Builder().timeout(60, TimeUnit.SECONDS).build()
+    private val client = OkHttpClient.Builder().connectTimeout(60, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).callTimeout(120, TimeUnit.SECONDS).build()
     private val chatDao = LuminaDatabase.get(context).chats()
 
     suspend fun send(
@@ -32,14 +34,14 @@ class AIRepository(private val context: Context) {
         history: List<ChatMessage>,
         thread: ChatThread? = null
     ): AiResult = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val providerId = settings.aiProvider.first()
             val provider = AI_PRESETS.firstOrNull { it.id == providerId } ?: AI_PRESETS[0]
             val key = settings.aiKey.first()
             val model = settings.aiModel.first().ifBlank { provider.defaultModel }
             val system = settings.aiSystemPrompt.first()
             val memoryBlock = memoryContext()
-            val url = buildUrl(provider, model)
+            val url = buildUrl(provider, model, key)
 
             val messages = JSONArray()
             messages.put(JSONObject().put("role", "system").put("content", system + memoryBlock))
@@ -73,26 +75,33 @@ class AIRepository(private val context: Context) {
             if (provider.id == "openrouter") {
                 reqBuilder.header("HTTP-Referer", "https://lumina.launcher").header("X-Title", "Lumina Launcher")
             }
-            val request = reqBuilder.post(bodyJson.toString().toRequestBody("application/json".toMediaType())).build()
+            val request = reqBuilder.post(bodyJson.toString().toRequestBody(contentType = "application/json".toMediaType())).build()
 
+            var httpError: AiResult.Error? = null
             val text = client.newCall(request).execute().use { response ->
                 val raw = response.body?.string().orEmpty()
-                if (!response.isSuccessful) return@withContext AiResult.Error("${response.code}: ${raw.take(300)}")
-                parseResponse(raw, provider.id)
+                if (!response.isSuccessful) {
+                    httpError = AiResult.Error("${response.code}: ${raw.take(300)}")
+                    ""
+                } else parseResponse(raw, provider.id)
             }
+            if (httpError != null) return@withContext httpError!!
 
-            parseCommand(text)?.let { return@withContext it }
+            val cmd = parseCommand(text)
+            if (cmd != null) return@withContext cmd
 
             if (settings.aiMemoryEnabled.first() && thread != null) {
                 remember("User asked: ${userText.take(120)}. Assistant replied: ${text.take(120)}")
             }
             AiResult.Text(text)
-        }.getOrElse { AiResult.Error(it.message ?: "Unknown error") }
+        } catch (e: Exception) {
+            AiResult.Error(e.message ?: "Unknown error")
+        }
     }
 
-    private fun buildUrl(provider: AiProvider, model: String): String = when {
+    private fun buildUrl(provider: AiProvider, model: String, key: String): String = when {
         provider.id == "claude" -> "${provider.baseUrl.trimEnd('/')}/messages"
-        provider.id == "gemini" -> "${provider.baseUrl.trimEnd('/')}/chat/completions?key=${Settings(context).aiKey.first()}"
+        provider.id == "gemini" -> "${provider.baseUrl.trimEnd('/')}/chat/completions?key=$key"
         provider.baseUrl.isBlank() -> "https://api.openai.com/v1/chat/completions"
         else -> "${provider.baseUrl.trimEnd('/')}/chat/completions"
     }

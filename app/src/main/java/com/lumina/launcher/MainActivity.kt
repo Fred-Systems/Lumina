@@ -36,6 +36,7 @@ import com.lumina.launcher.ui.settings.WelcomeTour
 import com.lumina.launcher.ui.theme.LuminaTheme
 import com.lumina.launcher.updates.UpdateChecker
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
 

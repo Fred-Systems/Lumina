@@ -17,6 +17,7 @@ import com.lumina.launcher.data.Settings
 import com.lumina.launcher.model.*
 import org.json.JSONObject
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppDrawer(
     vm: LauncherViewModel,

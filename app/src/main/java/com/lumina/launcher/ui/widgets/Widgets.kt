@@ -112,6 +112,7 @@ fun DigitalClockWidget(modifier: Modifier = Modifier, use24: Boolean = true, sec
 
 @Composable
 fun WeatherWidget(modifier: Modifier = Modifier, city: String, metric: Boolean) {
+    val context = LocalContext.current
     var data by remember { mutableStateOf<WeatherData?>(null) }
     LaunchedEffect(city, metric) {
         data = WeatherRepository.load(city.ifBlank { "Jerusalem" }, metric)

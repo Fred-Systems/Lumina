@@ -9,3 +9,8 @@
 .cxx
 *.apk
 *.aab
+/signing/
+local.properties
+app/build/
+.kotlin/
+build/

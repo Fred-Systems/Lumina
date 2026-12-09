@@ -18,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -32,6 +33,7 @@ import com.lumina.launcher.model.*
 import com.lumina.launcher.ui.home.AndroidIcon
 import com.lumina.launcher.ui.home.LauncherViewModel
 import com.lumina.launcher.updates.UpdateChecker
+import com.lumina.launcher.usage.UsageBucket
 import com.lumina.launcher.usage.UsageTracker
 import com.lumina.launcher.wallpaper.BuiltInWallpapers
 import com.lumina.launcher.wallpaper.WallpaperManagerHelper
@@ -137,7 +139,7 @@ private fun IntSlider(label: String, value: Int, range: IntRange, onChanged: (In
 }
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onChanged: (Boolean) -> Unit, subtitle: String? = null) {
+private fun SwitchRow(label: String, checked: Boolean, subtitle: String? = null, onChanged: (Boolean) -> Unit) {
     ListItem(
         headlineContent = { Text(label, fontSize = 14.sp) },
         supportingContent = subtitle?.let { { Text(it, fontSize = 11.sp) } },
@@ -263,7 +265,7 @@ private fun AppearanceSettings(vm: LauncherViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val theme by vm.themeMode.collectAsState()
-    val mode by vm.settings.wallpaperMode.collectAsState()
+    val mode by vm.settings.wallpaperMode.collectAsState(WallpaperMode.STATIC)
     val wpHelper = remember { WallpaperManagerHelper(context) }
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent()
@@ -523,7 +525,7 @@ private fun AiSettings(vm: LauncherViewModel, onOpenChat: () -> Unit) {
         item {
             Column(Modifier.padding(16.dp)) {
                 Text("Temperature: ${String.format("%.1f", temp)}", fontSize = 13.sp)
-                Slider(temp, 0f..2f, onValueChange = { scope.launch { vm.settings.setAiTemperature(it) } })
+                Slider(value = temp, onValueChange = { scope.launch { vm.settings.setAiTemperature(it) } }, valueRange = 0f..2f)
                 OutlinedTextField(prompt, { scope.launch { vm.settings.setAiSystemPrompt(it) } },
                     label = { Text("System prompt") }, modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp))
             }
@@ -677,7 +679,7 @@ private fun UpdateSettings(vm: LauncherViewModel) {
     val scope = rememberCoroutineScope()
     val checker = remember { UpdateChecker(context) }
     val enabled by vm.updateEnabled.collectAsState(true)
-    val repo by vm.settings.updateRepo.collectAsState("lumina-launcher/Lumina")
+    val repo by vm.settings.updateRepo.collectAsState("Fred-Systems/Lumina")
     var release by remember { mutableStateOf<com.lumina.launcher.updates.GithubRelease?>(null) }
     var status by remember { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize()) {

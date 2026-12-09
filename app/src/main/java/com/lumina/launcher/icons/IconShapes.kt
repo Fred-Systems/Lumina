@@ -1,7 +1,9 @@
 package com.lumina.launcher.icons
 
 import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import com.lumina.launcher.model.IconShape
@@ -13,7 +15,7 @@ fun iconClipShape(shape: IconShape): Shape = GenericShape { size, _ ->
     val p = Path()
     when (shape) {
         IconShape.CIRCLE -> p.addOval(Rect(0f, 0f, w, h))
-        IconShape.ROUNDED_SQUARE -> p.addRoundRect(Rect(0f, 0f, w, h), w * 0.22f, h * 0.22f)
+        IconShape.ROUNDED_SQUARE -> p.addRoundRect(RoundRect(Rect(0f, 0f, w, h), CornerRadius(w * 0.22f, h * 0.22f)))
         IconShape.SQUARE -> p.addRect(Rect(0f, 0f, w, h))
         IconShape.SQUIRCLE -> squircle(p, w, h, 0.6f)
         IconShape.TEARDROP -> {
@@ -32,17 +34,17 @@ fun iconClipShape(shape: IconShape): Shape = GenericShape { size, _ ->
         IconShape.TRIANGLE -> {
             p.moveTo(w / 2, 0f); p.lineTo(w, h); p.lineTo(0f, h); p.close()
         }
-        IconShape.PILL -> p.addRoundRect(Rect(0f, h * 0.25f, w, h * 0.75f), h * 0.25f, h * 0.25f)
+        IconShape.PILL -> p.addRoundRect(RoundRect(Rect(0f, h * 0.25f, w, h * 0.75f), CornerRadius(h * 0.25f, h * 0.25f)))
         IconShape.CLOUD -> {
             p.addOval(Rect(w * 0.10f, h * 0.38f, w * 0.55f, h * 0.88f))
             p.addOval(Rect(w * 0.42f, h * 0.18f, w * 0.86f, h * 0.80f))
-            p.addRoundRect(Rect(w * 0.18f, h * 0.46f, w * 0.82f, h * 0.86f), h * 0.18f, h * 0.18f)
+            p.addRoundRect(RoundRect(Rect(w * 0.18f, h * 0.46f, w * 0.82f, h * 0.86f), CornerRadius(h * 0.18f, h * 0.18f)))
         }
         IconShape.THREE_D -> {
-            p.addRoundRect(Rect(0f, 0f, w, h), w * 0.18f, h * 0.18f)
+            p.addRoundRect(RoundRect(Rect(0f, 0f, w, h), CornerRadius(w * 0.18f, h * 0.18f)))
         }
         IconShape.GLASS, IconShape.GRADIENT, IconShape.NEON, IconShape.OUTLINE ->
-            p.addRoundRect(Rect(0f, 0f, w, h), w * 0.28f, h * 0.28f)
+            p.addRoundRect(RoundRect(Rect(0f, 0f, w, h), CornerRadius(w * 0.28f, h * 0.28f)))
     }
 }
 

@@ -14,6 +14,11 @@ val Context.prefs: DataStore<Preferences> by preferencesDataStore("lumina_settin
 class Settings(private val context: Context) {
 
     private object K {
+        fun intPref(k: String, def: Int): kotlin.Pair<Preferences.Key<Int>, Int> = kotlin.Pair(intPreferencesKey(k), def)
+        fun boolPref(k: String, def: Boolean): kotlin.Pair<Preferences.Key<Boolean>, Boolean> = kotlin.Pair(booleanPreferencesKey(k), def)
+        fun stringPref(k: String, def: String): kotlin.Pair<Preferences.Key<String>, String> = kotlin.Pair(stringPreferencesKey(k), def)
+        fun longPref(k: String, def: Long): kotlin.Pair<Preferences.Key<Long>, Long> = kotlin.Pair(longPreferencesKey(k), def)
+        fun floatPref(k: String, def: Float): kotlin.Pair<Preferences.Key<Float>, Float> = kotlin.Pair(floatPreferencesKey(k), def)
         val HOME_COLS = intPref("home_cols", 4)
         val HOME_ROWS = intPref("home_rows", 6)
         val DRAWER_COLS = intPref("drawer_cols", 4)
@@ -72,7 +77,7 @@ class Settings(private val context: Context) {
         val WELCOME_DONE = boolPref("welcome_done", false)
         val UPDATE_CHECK_ENABLED = boolPref("update_check_enabled", true)
         val LAST_UPDATE_CHECK = longPref("last_update_check", 0)
-        val UPDATE_REPO = stringPref("update_repo", "lumina-launcher/Lumina")
+        val UPDATE_REPO = stringPref("update_repo", "Fred-Systems/Lumina")
 
         val ANIMATIONS = boolPref("animations", true)
         val SCROLL_SPEED = floatPref("scroll_speed", 1f)
@@ -95,11 +100,6 @@ class Settings(private val context: Context) {
         val AI_LAUNCHER_SHORTCUT = boolPref("ai_launcher_shortcut", true)
     }
 
-    private fun intPref(k: String, def: Int) = intPreferencesKey(k) to def
-    private fun boolPref(k: String, def: Boolean) = booleanPreferencesKey(k) to def
-    private fun stringPref(k: String, def: String) = stringPreferencesKey(k) to def
-    private fun longPref(k: String, def: Long) = longPreferencesKey(k) to def
-    private fun floatPref(k: String, def: Float) = floatPreferencesKey(k) to def
 
     val flow: Flow<Preferences> = context.prefs.data
 
@@ -218,9 +218,9 @@ class Settings(private val context: Context) {
     )
     suspend fun setWallpaperLastChange(v: Long) = set(K.WALLPAPER_LAST_CHANGE, v)
     suspend fun setFailedAttempts(v: Int) = set(K.FAILED_ATTEMPTS, v)
-    suspend fun setMemoryText(v: String) = set(stringPreferencesKey("ai_memory") to v)
-    suspend fun setFlowBool(key: String, v: Boolean) = set(booleanPreferencesKey(key) to v)
-    suspend fun setFlowString(key: String, v: String) = set(stringPreferencesKey(key) to v)
+    suspend fun setMemoryText(v: String) = set(kotlin.Pair(stringPreferencesKey("ai_memory"), v), v)
+    suspend fun setFlowBool(key: String, v: Boolean) = set(kotlin.Pair(booleanPreferencesKey(key), v), v)
+    suspend fun setFlowString(key: String, v: String) = set(kotlin.Pair(stringPreferencesKey(key), v), v)
     suspend fun setSearchWeb(v: Boolean) = set(K.SEARCH_WEB, v)
     suspend fun setLastUpdateCheck(v: Long) = set(K.LAST_UPDATE_CHECK, v)
 

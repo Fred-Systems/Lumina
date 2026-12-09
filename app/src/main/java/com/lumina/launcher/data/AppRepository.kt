@@ -127,12 +127,12 @@ class AppRepository(private val context: Context) {
         if (query.isBlank()) return@withContext emptyList()
         val results = mutableListOf<FileResult>()
         val base = android.os.Environment.getExternalStorageDirectory()
-        runCatching {
-            base.walkTopDown().maxDepth(4).onFail { return@withContext emptyList() }
+        try {
+            base.walkTopDown().maxDepth(4)
                 .filter { it.isFile && it.name.contains(query, true) }
                 .take(40)
                 .forEach { results.add(FileResult(it.name, Uri.fromFile(it), it.length())) }
-        }
+        } catch (_: Exception) { }
         results
     }
 
