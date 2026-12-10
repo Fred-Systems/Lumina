@@ -45,7 +45,10 @@ fun AIChatScreen(
     var showProviders by remember { mutableStateOf(false) }
     var drawerOpen by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
-    val providerId by settings.aiProvider.collectAsState("gemini")
+    val providerId by settings.aiProvider.collectAsState("pollinations")
+    val aiName by settings.aiName.collectAsState("")
+    var showNameDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(aiName) { if (aiName.isBlank()) showNameDialog = true }
     val model by settings.aiModel.collectAsState("")
     val key by settings.aiKey.collectAsState("")
     val memory by settings.aiMemoryEnabled.collectAsState(true)
@@ -114,8 +117,16 @@ fun AIChatScreen(
                         supportingContent = { Text(if (t.saved) "Saved" else "Recent") },
                         leadingContent = { Icon(if (t.saved) Icons.Default.Bookmark else Icons.Default.ChatBubble, null) },
                         trailingContent = {
-                            IconButton(onClick = { scope.launch { repo.setSaved(t.id, !t.saved) } }) {
-                                Icon(if (t.saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, null)
+                            Row {
+                                IconButton(onClick = { scope.launch { repo.setSaved(t.id, !t.saved) } }) {
+                                    Icon(if (t.saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, null)
+                                }
+                                IconButton(onClick = {
+                                    scope.launch {
+                                        repo.deleteThread(t.id)
+                                        if (currentThread == t.id) { currentThread = null; messages = emptyList() }
+                                    }
+                                }) { Icon(Icons.Default.Delete, "Delete chat", tint = MaterialTheme.colorScheme.error) }
                             }
                         },
                         modifier = Modifier.clickable {
@@ -151,6 +162,20 @@ fun AIChatScreen(
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
                 LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    if (messages.isEmpty()) {
+                        item {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Default.AutoAwesome, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.height(10.dp))
+                                Text("Hi, I'm ${aiName.ifBlank { "Lumina" }} ✨", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(6.dp))
+                                Text("I live inside Lumina Launcher. Ask me anything, or tell me to open an app, call someone, or search the web — I'll do it.",
+                                    fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(0.7f),
+                                    modifier = Modifier.padding(horizontal = 16.dp))
+                            }
+                        }
+                    }
                     items(messages) { msg ->
                         val mine = msg.role == "user"
                         Row(
@@ -224,6 +249,36 @@ fun AIChatScreen(
                 }
             }
         }
+    }
+
+    if (showNameDialog) {
+        var picked by remember { mutableStateOf("Lumina") }
+        var custom by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showNameDialog = false },
+            title = { Text("What should you call me?") },
+            text = {
+                Column {
+                    Text("I'm the Lumina AI assistant. Pick a name — or type your own. You can change it anytime in Settings → AI.", fontSize = 12.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Lumina", "Nova", "Sage", "Orbit").forEach { name ->
+                            FilterChip(selected = picked == name && custom.isBlank(),
+                                onClick = { picked = name; custom = "" }, label = { Text(name) })
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(custom, { custom = it }, label = { Text("Custom name") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch { settings.setAiName(custom.ifBlank { picked }) }
+                    showNameDialog = false
+                }) { Text("That's me") }
+            },
+            dismissButton = { TextButton(onClick = { showNameDialog = false }) { Text("Later") } }
+        )
     }
 
     if (showProviders) {

@@ -9,6 +9,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -78,6 +81,25 @@ private fun LauncherRoot(vm: LauncherViewModel) {
     var showNotifications by remember { mutableStateOf(false) }
 
     val swipeAction by vm.swipeUpAction.collectAsState()
+    val lockedAccess by vm.lockedAccess.collectAsState()
+    val permAsked by vm.permissionsAsked.collectAsState()
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { }
+    LaunchedEffect(permAsked) {
+        if (!permAsked) {
+            val perms = mutableListOf<String>()
+            if (android.os.Build.VERSION.SDK_INT >= 33) perms += android.Manifest.permission.POST_NOTIFICATIONS
+            perms += android.Manifest.permission.READ_CONTACTS
+            perms += android.Manifest.permission.READ_SMS
+            perms += android.Manifest.permission.ACCESS_COARSE_LOCATION
+            if (android.os.Build.VERSION.SDK_INT >= 33) perms += android.Manifest.permission.READ_MEDIA_IMAGES
+            else perms += android.Manifest.permission.READ_EXTERNAL_STORAGE
+            permissionLauncher.launch(perms.toTypedArray())
+            scope.launch { vm.settings.setPermissionsAsked(true) }
+        }
+    }
 
     BackHandler(enabled = true) {
         when {
@@ -114,30 +136,14 @@ private fun LauncherRoot(vm: LauncherViewModel) {
 
         TopBar(
             page = pager.currentPage,
+            showLock = lockedAccess == "TOP_BAR",
+            lockAccess = lockedAccess,
             onPage = { scope.launch { pager.animateScrollToPage(it) } },
             onSearch = { showSearch = true },
             onAi = { aiPrompt = ""; showAi = true },
             onHidden = { showHidden = true },
             onSettings = { showSettings = true }
         )
-
-        if (pager.currentPage == 0) {
-            Text(
-                "Swipe up for ${if (swipeAction == "SEARCH") "search" else "app drawer"}  ·  Swipe left for apps",
-                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.45f),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 4.dp)
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures { _, dragAmount ->
-                            if (dragAmount < -8) {
-                                if (swipeAction == "SEARCH") showSearch = true
-                                else scope.launch { pager.animateScrollToPage(1) }
-                            }
-                        }
-                    }
-            )
-        }
 
         AnimatedVisibility(showSearch, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -159,6 +165,8 @@ private fun LauncherRoot(vm: LauncherViewModel) {
 @Composable
 private fun TopBar(
     page: Int,
+    showLock: Boolean = true,
+    lockAccess: String = "TOP_BAR",
     onPage: (Int) -> Unit,
     onSearch: () -> Unit,
     onAi: () -> Unit,
@@ -173,13 +181,16 @@ private fun TopBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("Lumina", fontWeight = FontWeight.Bold, fontSize = 15.sp,
-            color = MaterialTheme.colorScheme.onSurface)
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.pointerInput(lockAccess) {
+                detectTapGestures(onLongPress = { if (lockAccess == "LONG_PRESS_TITLE") onHidden() })
+            })
         Spacer(Modifier.weight(1f))
         IconButton(onClick = onAi, Modifier.size(34.dp)) {
             Icon(Icons.Default.AutoAwesome, "AI", tint = MaterialTheme.colorScheme.primary)
         }
         IconButton(onClick = onSearch, Modifier.size(34.dp)) { Icon(Icons.Default.Search, "Search") }
-        IconButton(onClick = onHidden, Modifier.size(34.dp)) { Icon(Icons.Default.Lock, "Locked apps") }
+        if (showLock) IconButton(onClick = onHidden, Modifier.size(34.dp)) { Icon(Icons.Default.Lock, "Locked apps") }
         IconButton(onClick = onSettings, Modifier.size(34.dp)) { Icon(Icons.Default.Settings, "Settings") }
         IconButton(onClick = { onPage(if (page == 0) 1 else 0) }, Modifier.size(34.dp)) {
             Icon(if (page == 0) Icons.Default.Apps else Icons.Default.Home, "Switch page")

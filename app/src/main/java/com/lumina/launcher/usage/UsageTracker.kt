@@ -61,7 +61,7 @@ class UsageTracker(private val context: Context) {
     suspend fun weeklyTrend(days: Int = 7): List<UsageBucket> = withContext(Dispatchers.IO) {
         val day = 86_400_000L
         val now = System.currentTimeMillis()
-        val fmt = java.text.SimpleDateFormat("EEE", java.util.Locale.getDefault())
+        val fmt = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault())
         (days - 1 downTo 0).map { offset ->
             val from = now - (offset + 1) * day
             val to = now - offset * day
@@ -81,6 +81,19 @@ class UsageTracker(private val context: Context) {
             }.getOrDefault(t.packageName)
             UsageBucket(label, t.total / 60000, t.total * 100f / sum, t.packageName)
         }
+    }
+
+    suspend fun launchCounts(days: Int = 7): Map<String, Int> = withContext(Dispatchers.IO) {
+        dao.eventsSince(System.currentTimeMillis() - days * 86_400_000L)
+            .groupingBy { it.packageName }.eachCount()
+    }
+
+    suspend fun totalMinutes(days: Int = 7): Long = withContext(Dispatchers.IO) {
+        totals(days).sumOf { it.total } / 60000
+    }
+
+    suspend fun totalLaunches(days: Int = 7): Int = withContext(Dispatchers.IO) {
+        launchCounts(days).values.sum()
     }
 
     suspend fun categories(days: Int = 7): Map<String, Long> = withContext(Dispatchers.IO) {

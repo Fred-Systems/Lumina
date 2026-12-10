@@ -126,6 +126,9 @@ private fun SetupPage(vm: LauncherViewModel, onDone: () -> Unit) {
     val roleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { }
+    val locationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
 
     fun makeDefaultLauncher() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -226,6 +229,12 @@ private fun SetupPage(vm: LauncherViewModel, onDone: () -> Unit) {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 })
             }, Modifier.weight(1f)) { Text("Usage stats", fontSize = 12.sp) }
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = {
+            locationLauncher.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text("📍 Use my location (zmanim & weather)")
         }
         Spacer(Modifier.height(24.dp))
 

@@ -29,6 +29,16 @@ data class WeatherData(
     }
 }
 
+fun deviceCoordinates(context: Context): Pair<Double, Double>? = runCatching {
+    val lm = context.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+    val providers = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER, android.location.LocationManager.PASSIVE_PROVIDER)
+    for (p in providers) {
+        val loc = lm.getLastKnownLocation(p)
+        if (loc != null) return@runCatching loc.latitude to loc.longitude
+    }
+    null
+}.getOrNull()
+
 object WeatherRepository {
     private val client = OkHttpClient()
 
@@ -41,6 +51,14 @@ object WeatherRepository {
             val result = geo.getJSONArray("results").getJSONObject(0)
             val lat = result.getDouble("latitude"); val lon = result.getDouble("longitude")
             val name = result.getString("name")
+            fetchAt(lat, lon, name, metric)
+        }.getOrNull()
+    }
+
+    suspend fun loadAt(lat: Double, lon: Double, metric: Boolean): WeatherData? =
+        withContext(Dispatchers.IO) { runCatching { fetchAt(lat, lon, "My location", metric) }.getOrNull() }
+
+    private fun fetchAt(lat: Double, lon: Double, name: String, metric: Boolean): WeatherData {
             val unit = if (metric) "celsius" else "fahrenheit"
             val req = Request.Builder().url(
                 "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
@@ -50,7 +68,7 @@ object WeatherRepository {
             val json = JSONObject(client.newCall(req).execute().use { it.body!!.string() })
             val cur = json.getJSONObject("current")
             val daily = json.getJSONObject("daily")
-            WeatherData(
+            return WeatherData(
                 temp = cur.getDouble("temperature_2m").toFloat(),
                 feelsLike = cur.getDouble("apparent_temperature").toFloat(),
                 code = cur.getInt("weather_code"),
@@ -61,7 +79,6 @@ object WeatherRepository {
                 low = daily.getJSONArray("temperature_2m_min").getDouble(0).toFloat(),
                 city = name
             )
-        }.getOrNull()
     }
 
     private fun describe(code: Int) = when (code) {
@@ -115,6 +132,10 @@ object ZmanimCalculator {
 
     fun calculate(location: String): ZmanimData {
         val (lat, lon) = LOCATIONS[location.lowercase()] ?: LOCATIONS["jerusalem"]!!
+        return calculateAt(lat, lon, location.lowercase() == "jerusalem")
+    }
+
+    fun calculateAt(lat: Double, lon: Double, israel: Boolean = false): ZmanimData {
         val cal = Calendar.getInstance()
         val y = cal.get(Calendar.YEAR); val m = cal.get(Calendar.MONTH) + 1; val d = cal.get(Calendar.DAY_OF_MONTH)
         val (sunrise, sunset) = sunTimes(y, m, d, lat, lon, 90.833)
@@ -125,7 +146,7 @@ object ZmanimCalculator {
         return ZmanimData(
             format(sunrise), format(sunset), format(candle - (40.0 / 60.0)),
             format(shacharit), format(mincha), format(havdalah),
-            location.lowercase() == "jerusalem"
+            israel
         )
     }
 

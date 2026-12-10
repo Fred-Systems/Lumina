@@ -115,7 +115,11 @@ fun WeatherWidget(modifier: Modifier = Modifier, city: String, metric: Boolean) 
     val context = LocalContext.current
     var data by remember { mutableStateOf<WeatherData?>(null) }
     LaunchedEffect(city, metric) {
-        data = WeatherRepository.load(city.ifBlank { "Jerusalem" }, metric)
+        data = if (city.isBlank() || city == "My location") {
+            val coords = deviceCoordinates(context)
+            if (coords != null) WeatherRepository.loadAt(coords.first, coords.second, metric)
+            else WeatherRepository.load("Jerusalem", metric)
+        } else WeatherRepository.load(city, metric)
         data?.let { Settings(context).setFlowString("last_weather", it.condition) }
     }
     val unit = if (metric) "°C" else "°F"
@@ -139,8 +143,8 @@ fun WeatherWidget(modifier: Modifier = Modifier, city: String, metric: Boolean) 
 }
 
 @Composable
-fun ZmanimWidget(modifier: Modifier = Modifier, location: String) {
-    val z = remember(location) { ZmanimCalculator.calculate(location) }
+fun ZmanimWidget(modifier: Modifier = Modifier, data: ZmanimData, location: String) {
+    val z = data
     GlassCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("🕊️", fontSize = 22.sp)
@@ -402,7 +406,8 @@ fun WidgetHost(
     modifier: Modifier = Modifier,
     settings: Settings,
     onOpenSearch: () -> Unit = {},
-    onOpenAi: () -> Unit = {}
+    onOpenAi: () -> Unit = {},
+    onClockClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val city by settings.weatherCity.collectAsState("")
@@ -414,9 +419,18 @@ fun WidgetHost(
 
     when (type) {
         WidgetType.ANALOG_CLOCK -> AnalogClockWidget(modifier, secs)
-        WidgetType.DIGITAL_CLOCK -> DigitalClockWidget(modifier, use24, secs)
+        WidgetType.DIGITAL_CLOCK -> DigitalClockWidget(modifier.clickable { onClockClick() }, use24, secs)
         WidgetType.WEATHER -> WeatherWidget(modifier, city, units == "metric")
-        WidgetType.ZMANIM -> ZmanimWidget(modifier, location)
+        WidgetType.ZMANIM -> {
+            val zdata = remember(location) {
+                if (location == "My location") {
+                    val coords = deviceCoordinates(context)
+                    if (coords != null) ZmanimCalculator.calculateAt(coords.first, coords.second)
+                    else ZmanimCalculator.calculate("Jerusalem")
+                } else ZmanimCalculator.calculate(location)
+            }
+            ZmanimWidget(modifier, zdata, location)
+        }
         WidgetType.NOTIFICATIONS -> NotificationsWidget(modifier)
         WidgetType.STATUS_BAR -> StatusBarWidget(modifier)
         WidgetType.BATTERY -> BatteryWidget(modifier)

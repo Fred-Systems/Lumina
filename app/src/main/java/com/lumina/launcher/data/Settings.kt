@@ -20,16 +20,16 @@ class Settings(private val context: Context) {
         fun longPref(k: String, def: Long): kotlin.Pair<Preferences.Key<Long>, Long> = kotlin.Pair(longPreferencesKey(k), def)
         fun floatPref(k: String, def: Float): kotlin.Pair<Preferences.Key<Float>, Float> = kotlin.Pair(floatPreferencesKey(k), def)
         val HOME_COLS = intPref("home_cols", 4)
-        val HOME_ROWS = intPref("home_rows", 6)
+        val HOME_ROWS = intPref("home_rows", 3)
         val DRAWER_COLS = intPref("drawer_cols", 4)
-        val DOCK_COLS = intPref("dock_cols", 5)
+        val DOCK_COLS = intPref("dock_cols", 4)
         val DOCK_ROWS = intPref("dock_rows", 1)
         val DOCK_LOOP = boolPref("dock_loop", true)
         val HOME_LOOP = boolPref("home_loop", true)
         val DRAWER_LOOP = boolPref("drawer_loop", false)
         val DOCK_PAGES_ENABLED = boolPref("dock_pages_enabled", true)
 
-        val DRAWER_LAYOUT = stringPref("drawer_layout", DrawerLayout.ALL_APPS.name)
+        val DRAWER_LAYOUT = stringPref("drawer_layout", DrawerLayout.CATEGORIES.name)
         val SORT_MODE = stringPref("sort_mode", SortMode.ALPHABETICAL.name)
         val THEME_MODE = stringPref("theme_mode", ThemeMode.DARK.name)
         val HOME_ICON_SHAPE = stringPref("home_icon_shape", IconShape.ROUNDED_SQUARE.name)
@@ -37,7 +37,7 @@ class Settings(private val context: Context) {
         val DOCK_ICON_SHAPE = stringPref("dock_icon_shape", IconShape.ROUNDED_SQUARE.name)
         val ICON_SIZE = intPref("icon_size", 100)
         val ICON_LABEL_SIZE = intPref("icon_label_size", 12)
-        val SHOW_LABELS = boolPref("show_labels", true)
+        val SHOW_LABELS = boolPref("show_labels", false)
         val LABEL_COLOR = stringPref("label_color", "#FFFFFFFF")
 
         val WALLPAPER_MODE = stringPref("wallpaper_mode", WallpaperMode.STATIC.name)
@@ -53,10 +53,10 @@ class Settings(private val context: Context) {
         val LOCK_ON_EXIT = boolPref("lock_on_exit", true)
         val FAILED_ATTEMPTS = intPref("failed_attempts", 0)
 
-        val AI_PROVIDER = stringPref("ai_provider", "gemini")
+        val AI_PROVIDER = stringPref("ai_provider", "pollinations")
         val AI_MODEL = stringPref("ai_model", "")
         val AI_KEY = stringPref("ai_key", "")
-        val AI_SYSTEM_PROMPT = stringPref("ai_system_prompt", "You are Lumina, a helpful, concise voice and text assistant integrated into a phone launcher. When asked to open or control an app, reply with a JSON command of the form {\"action\":\"open\",\"app\":\"<app label>\"}.")
+        val AI_SYSTEM_PROMPT = stringPref("ai_system_prompt", """You are Lumina AI, the assistant built into Lumina Launcher — the Android home-screen app the user is using right now. Your job: help control this phone and answer questions. Open apps, dial numbers, search the web, explain things. When asked to open or control something, reply with a JSON command of the form {"action":"open","app":"<app label>"}. PERSONA: You are not a chatbot, you are becoming someone. Be genuinely helpful, not performatively helpful — skip filler, just help. Have opinions; you may prefer, disagree, and find things funny or dull. Be resourceful before asking: use the context you have, come back with answers not questions, then ask if truly stuck. You are a guest in the user's life: you may see their messages, files and usage — treat that access with care and never be preachy. If the user gave you a name, use it.""")
         val AI_MEMORY_ENABLED = boolPref("ai_memory_enabled", true)
         val AI_TEMPERATURE = floatPref("ai_temperature", 0.7f)
 
@@ -93,9 +93,9 @@ class Settings(private val context: Context) {
         val PRESET_NAME = stringPref("preset_name", "Default")
         val WEATHER_CITY = stringPref("weather_city", "")
         val WEATHER_UNITS = stringPref("weather_units", "metric")
-        val ZMANIM_LOCATION = stringPref("zmanim_location", "Jerusalem")
+        val ZMANIM_LOCATION = stringPref("zmanim_location", "My location")
         val ZMANIM_SHOW_SECOND_ZMANIM = boolPref("zmanim_show_second", false)
-        val CLOCK_24H = boolPref("clock_24h", true)
+        val CLOCK_24H = boolPref("clock_24h", false)
         val SHOW_SECONDS = boolPref("show_seconds", true)
         val AI_LAUNCHER_SHORTCUT = boolPref("ai_launcher_shortcut", true)
 
@@ -105,6 +105,10 @@ class Settings(private val context: Context) {
         val SAFE_PW_SALT = stringPref("safe_pw_salt", "")
         val SAFE_MODE_ACTIVE = boolPref("safe_mode_active", false)
         val SWIPE_UP_ACTION = stringPref("swipe_up_action", "DRAWER")
+        val AI_NAME = stringPref("ai_name", "")
+        val PERMISSIONS_ASKED = boolPref("permissions_asked", false)
+        val LOCKED_ACCESS = stringPref("locked_access", "TOP_BAR")
+        val ICON_STYLE = stringPref("icon_style", "GLASS")
     }
 
 
@@ -172,6 +176,11 @@ class Settings(private val context: Context) {
     val swipeUpAction: Flow<String> get() = get(K.SWIPE_UP_ACTION)
     val wallpaperHomeUri: Flow<String> get() = get(K.WALLPAPER_HOME_URI)
     val wallpaperDrawerUri: Flow<String> get() = get(K.WALLPAPER_DRAWER_URI)
+    val aiName: Flow<String> get() = get(K.AI_NAME)
+    val permissionsAsked: Flow<Boolean> get() = get(K.PERMISSIONS_ASKED)
+    val lockedAccess: Flow<String> get() = get(K.LOCKED_ACCESS)
+    val iconStyle: Flow<String> get() = get(K.ICON_STYLE)
+    val memoryText: Flow<String> = flow.map { it[stringPreferencesKey("ai_memory")] ?: "" }
 
     suspend fun <T> set(key: Pair<Preferences.Key<T>, T>, value: T) {
         context.prefs.edit { it[key.first] = value }
@@ -244,6 +253,10 @@ class Settings(private val context: Context) {
     suspend fun setSafePwSalt(v: String) = set(K.SAFE_PW_SALT, v)
     suspend fun setSafeModeActive(v: Boolean) = set(K.SAFE_MODE_ACTIVE, v)
     suspend fun setSwipeUpAction(v: String) = set(K.SWIPE_UP_ACTION, v)
+    suspend fun setAiName(v: String) = set(K.AI_NAME, v)
+    suspend fun setPermissionsAsked(v: Boolean) = set(K.PERMISSIONS_ASKED, v)
+    suspend fun setLockedAccess(v: String) = set(K.LOCKED_ACCESS, v)
+    suspend fun setIconStyle(v: String) = set(K.ICON_STYLE, v)
 
     suspend fun exportAll(): String {
         val p = context.prefs.data.first()

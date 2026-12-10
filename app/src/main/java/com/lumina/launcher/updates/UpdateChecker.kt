@@ -56,7 +56,7 @@ class UpdateChecker(private val context: Context) {
                 if (!response.isSuccessful) {
                     httpFailure = Exception("HTTP ${response.code}")
                     emptyList()
-                } else adapter.fromJson(response.body!!.source()) ?: emptyList()
+                } else response.body?.source()?.let { adapter.fromJson(it) } ?: emptyList()
             }
             httpFailure?.let { return@withContext Result.failure(it) }
             val latest = releases.firstOrNull()

@@ -314,6 +314,8 @@ private fun AppearanceSettings(vm: LauncherViewModel) {
     val theme by vm.themeMode.collectAsState()
     val mode by vm.settings.wallpaperMode.collectAsState(WallpaperMode.STATIC)
     val wpHelper = remember { WallpaperManagerHelper(context) }
+    var aiPreviewUrl by remember { mutableStateOf<String?>(null) }
+    var aiPreviewTarget by remember { mutableStateOf(WallpaperTarget.HOME) }
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent()
     ) { uri ->
@@ -396,16 +398,59 @@ private fun AppearanceSettings(vm: LauncherViewModel) {
                 Button(onClick = {
                     if (prompt.isBlank()) return@Button
                     val encoded = java.net.URLEncoder.encode(prompt, "UTF-8")
-                    val url = "https://image.pollinations.ai/prompt/$encoded?width=1080&height=1920&seed=${(Math.random() * 100000).toInt()}&nologo=true&enhance=true"
-                    scope.launch {
-                        wpHelper.apply(target, Uri.parse(url))
-                        vm.settings.setWallpaperUri(target, url)
-                    }
-                }, enabled = prompt.isNotBlank()) { Text("Generate & apply to ${target.label}") }
+                    aiPreviewUrl = "https://image.pollinations.ai/prompt/$encoded?width=1080&height=1920&seed=${(Math.random() * 100000).toInt()}&nologo=true&enhance=true"
+                    aiPreviewTarget = target
+                }, enabled = prompt.isNotBlank()) { Text("Generate & preview") }
             }
         }
         item { Text("Choose Weather mode to switch to a matching wallpaper automatically, or Daily for a fresh look each day.",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.6f), modifier = Modifier.padding(16.dp)) }
+    }
+
+    aiPreviewUrl?.let { url ->
+        AlertDialog(
+            onDismissRequest = { aiPreviewUrl = null },
+            title = { Text("Your AI wallpaper") },
+            text = {
+                Column {
+                    coil.compose.AsyncImage(
+                        model = url, contentDescription = "AI wallpaper preview",
+                        modifier = Modifier.fillMaxWidth().height(320.dp).clip(MaterialTheme.shapes.medium),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text("Use it as wallpaper, save it to Lumina's gallery, or save it to your device gallery.",
+                        fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        wpHelper.apply(aiPreviewTarget, Uri.parse(url))
+                        vm.settings.setWallpaperUri(aiPreviewTarget, url)
+                    }
+                    aiPreviewUrl = null
+                }) { Text("Use as ${aiPreviewTarget.label} wallpaper") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        scope.launch {
+                            com.lumina.launcher.util.ImageSaver.download(url)?.let { bmp ->
+                                com.lumina.launcher.util.ImageSaver.saveToLumina(context, bmp, "wallpapers", "ai_wallpaper_${System.currentTimeMillis()}")
+                            }
+                        }
+                    }) { Text("Save to Lumina") }
+                    TextButton(onClick = {
+                        scope.launch {
+                            com.lumina.launcher.util.ImageSaver.download(url)?.let { bmp ->
+                                com.lumina.launcher.util.ImageSaver.saveToDeviceGallery(context, bmp, "lumina_wallpaper_${System.currentTimeMillis()}")
+                            }
+                        }
+                    }) { Text("Save to gallery") }
+                }
+            }
+        )
     }
 }
 
@@ -416,12 +461,27 @@ private fun IconSettings(vm: LauncherViewModel) {
     val scope = rememberCoroutineScope()
     val home by vm.homeShape.collectAsState()
     val drawer by vm.drawerShape.collectAsState()
+    val iconStyle by vm.settings.iconStyle.collectAsState("GLASS")
     val size by vm.settings.iconSize.collectAsState(100)
     val labels by vm.showLabels.collectAsState()
     LazyColumn(Modifier.fillMaxSize()) {
         item { SectionTitle("Icon shapes") }
         item { ShapePicker("Home", home) { scope.launch { vm.settings.setHomeIconShape(it) } } }
         item { ShapePicker("Drawer", drawer) { scope.launch { vm.settings.setDrawerIconShape(it) } } }
+        item {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text("Icon style", fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = iconStyle == "GLASS",
+                        onClick = { scope.launch { vm.settings.setIconStyle("GLASS") } },
+                        label = { Text("✨ Glass (semi-transparent)") })
+                    FilterChip(selected = iconStyle == "ORIGINAL",
+                        onClick = { scope.launch { vm.settings.setIconStyle("ORIGINAL") } },
+                        label = { Text("🎨 Original colors") })
+                }
+            }
+        }
         item { IntSlider("Icon size", size, 70..130) { scope.launch { vm.settings.setIconSize(it) } } }
         item { SwitchRow("Show labels", labels) { scope.launch { vm.settings.setShowLabels(it) } } }
         item { SectionTitle("Per-app icons") }
@@ -520,6 +580,7 @@ private fun PrivacySettings(vm: LauncherViewModel) {
     val biometric by vm.settings.biometricEnabled.collectAsState(false)
     val timeout by vm.settings.lockTimeout.collectAsState(60_000)
     val lockOnExit by vm.settings.lockOnExit.collectAsState(true)
+    val lockedAccess by vm.lockedAccess.collectAsState()
     var pass by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
@@ -547,6 +608,27 @@ private fun PrivacySettings(vm: LauncherViewModel) {
         item { SwitchRow("Biometric unlock", biometric, "Use fingerprint / face when available") {
             scope.launch { vm.settings.setBiometric(it) }
         } }
+        item {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text("Where to open Locked Apps", fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text(if (lockedAccess == "TOP_BAR") "The lock button is in the top-right corner."
+                else "No lock button on top — use your chosen hidden gesture (password still required).",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.6f))
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "TOP_BAR" to "🔒 Top bar button",
+                        "LONG_PRESS_TITLE" to "✋ Long-press 'Lumina'",
+                        "DOUBLE_TAP" to "👆👆 Double-tap home",
+                        "CLOCK_TAP" to "🕐 Tap clock widget"
+                    ).forEach { (value, label) ->
+                        FilterChip(selected = lockedAccess == value,
+                            onClick = { scope.launch { vm.settings.setLockedAccess(value) } },
+                            label = { Text(label, fontSize = 11.sp) })
+                    }
+                }
+            }
+        }
         item { IntSlider("Auto-lock after (minutes)", (timeout / 60000).toInt(), 1..60) {
             scope.launch { vm.settings.setLockTimeout(it * 60000L) }
         } }
@@ -633,12 +715,19 @@ private fun SafeModeSettings(vm: LauncherViewModel) {
 private fun AiSettings(vm: LauncherViewModel, onOpenChat: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val provider by vm.settings.aiProvider.collectAsState("gemini")
+    val provider by vm.settings.aiProvider.collectAsState("pollinations")
     val model by vm.settings.aiModel.collectAsState("")
     val key by vm.settings.aiKey.collectAsState("")
     val prompt by vm.settings.aiSystemPrompt.collectAsState("")
     val memory by vm.settings.aiMemoryEnabled.collectAsState(true)
     val temp by vm.settings.aiTemperature.collectAsState(0.7f)
+    val aiName by vm.settings.aiName.collectAsState("")
+    val memoryText by vm.settings.memoryText.collectAsState("")
+    var showModelPicker by remember { mutableStateOf(false) }
+    var fetchedModels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var fetchingModels by remember { mutableStateOf(false) }
+    val aiRepo = remember { com.lumina.launcher.ai.AIRepository(context) }
+    val currentPreset = AI_PRESETS.firstOrNull { it.id == provider } ?: AI_PRESETS[0]
     LazyColumn(Modifier.fillMaxSize()) {
         item { SectionTitle("Provider") }
         items(AI_PRESETS) { p ->
@@ -648,6 +737,30 @@ private fun AiSettings(vm: LauncherViewModel, onOpenChat: () -> Unit) {
                 trailingContent = { if (provider == p.id) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
                 modifier = Modifier.clickable { scope.launch { vm.settings.setAiProvider(p.id); vm.settings.setAiModel("") } }
             )
+        }
+        item {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                OutlinedTextField(aiName, { scope.launch { vm.settings.setAiName(it) } },
+                    label = { Text("Assistant name (what you call me)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        item {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text("Model: ${model.ifBlank { currentPreset.defaultModel }}", fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                Button(onClick = {
+                    fetchingModels = true
+                    scope.launch {
+                        fetchedModels = aiRepo.fetchModels(currentPreset, key)
+                        fetchingModels = false
+                        showModelPicker = true
+                    }
+                }, enabled = !fetchingModels) {
+                    Text(if (fetchingModels) "Fetching models…" else "Fetch current models for ${currentPreset.displayName}")
+                }
+                Text("Grabs the live model list from ${currentPreset.displayName} with your API key, so the choice is always up to date.",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.6f))
+            }
         }
         item { SectionTitle("Credentials") }
         item {
@@ -662,6 +775,30 @@ private fun AiSettings(vm: LauncherViewModel, onOpenChat: () -> Unit) {
             }
         }
         item { SwitchRow("Memory (saved facts)", memory) { scope.launch { vm.settings.setAiMemory(it) } } }
+        run {
+            val facts = memoryText.lines().filter { it.isNotBlank() }
+            if (memory && facts.isNotEmpty()) {
+                item { SectionTitle("What ${aiName.ifBlank { "your assistant" }} remembers") }
+                items(facts) { fact ->
+                    ListItem(
+                        headlineContent = { Text(fact.removePrefix("- ").trim(), fontSize = 12.sp) },
+                        trailingContent = {
+                            IconButton(onClick = {
+                                scope.launch {
+                                    val remaining = memoryText.lines().filter { it != fact }.joinToString("\n")
+                                    vm.settings.setMemoryText(remaining)
+                                }
+                            }) { Icon(Icons.Default.Delete, "Forget this", tint = MaterialTheme.colorScheme.error) }
+                        }
+                    )
+                }
+                item {
+                    TextButton(onClick = { scope.launch { vm.settings.setMemoryText("") } }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                        Text("Forget everything", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
         item {
             Column(Modifier.padding(16.dp)) {
                 Text("Temperature: ${String.format("%.1f", temp)}", fontSize = 13.sp)
@@ -671,8 +808,35 @@ private fun AiSettings(vm: LauncherViewModel, onOpenChat: () -> Unit) {
             }
         }
         item { Button(onClick = onOpenChat, Modifier.padding(16.dp)) { Text("Open AI chat") } }
-        item { Text("Say “open WhatsApp”, “call Mom” or “search weather” in chat and Lumina will act on your phone.",
+        item { Text("Say “open WhatsApp”, “call Mom” or “search weather” in chat and Lumina will act on your phone. " +
+            "Images are always generated with Pollinations AI (free, no sign-up) when your provider can't make images.",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.6f), modifier = Modifier.padding(16.dp)) }
+    }
+
+    if (showModelPicker) {
+        AlertDialog(
+            onDismissRequest = { showModelPicker = false },
+            title = { Text("Models from ${currentPreset.displayName}") },
+            text = {
+                if (fetchedModels.isEmpty()) {
+                    Text("No models returned. Check your API key / provider, or type a model name manually below.", fontSize = 12.sp)
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                        items(fetchedModels) { m ->
+                            ListItem(
+                                headlineContent = { Text(m, fontSize = 13.sp) },
+                                trailingContent = { if (model == m) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+                                modifier = Modifier.clickable {
+                                    scope.launch { vm.settings.setAiModel(m) }
+                                    showModelPicker = false
+                                }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showModelPicker = false }) { Text("Close") } }
+        )
     }
 }
 
@@ -778,17 +942,38 @@ private fun UsageSettings(vm: LauncherViewModel) {
     val scope = rememberCoroutineScope()
     val tracker = remember { UsageTracker(context) }
     val enabled by vm.settings.usageTracking.collectAsState(false)
+    var period by remember { mutableIntStateOf(7) }
+    var sortBy by remember { mutableStateOf("Time") }
     var breakdown by remember { mutableStateOf<List<UsageBucket>>(emptyList()) }
+    var launches by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var cats by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var trend by remember { mutableStateOf<List<UsageBucket>>(emptyList()) }
+    var totalMin by remember { mutableLongStateOf(0) }
+    var totalLaunches by remember { mutableIntStateOf(0) }
     var focus by remember { mutableIntStateOf(0) }
-    LaunchedEffect(enabled) {
+
+    LaunchedEffect(enabled, period) {
         if (enabled) {
             tracker.syncFromSystem()
-            breakdown = tracker.appBreakdown(7)
-            trend = tracker.weeklyTrend(7)
-            focus = tracker.focusScore(7)
+            breakdown = tracker.appBreakdown(period)
+            launches = tracker.launchCounts(period)
+            cats = tracker.categories(period)
+            trend = tracker.weeklyTrend(period)
+            totalMin = tracker.totalMinutes(period)
+            totalLaunches = tracker.totalLaunches(period)
+            focus = tracker.focusScore(period)
         }
     }
+
+    val sortedApps = remember(breakdown, sortBy, launches) {
+        when (sortBy) {
+            "Launches" -> breakdown.sortedByDescending { launches[it.packageName] ?: 0 }
+            "Name" -> breakdown.sortedBy { it.label.lowercase() }
+            else -> breakdown.sortedByDescending { it.minutes }
+        }
+    }
+    val periodLabel = when (period) { 1 -> "today"; 30 -> "last 30 days"; else -> "last 7 days" }
+
     LazyColumn(Modifier.fillMaxSize()) {
         item { SwitchRow("Track phone & app usage", enabled, "All statistics stay on your device") {
             scope.launch {
@@ -797,28 +982,78 @@ private fun UsageSettings(vm: LauncherViewModel) {
             }
         } }
         if (!enabled) {
-            item { Text("Turn on tracking to see daily trends, per-app time, category breakdown and a focus score.",
+            item { Text("Turn on tracking to see totals, daily trends, per-app time and launches, category breakdown and a focus score. Habit learning for the smart dock is separate (Settings → Dock).",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.7f), modifier = Modifier.padding(16.dp)) }
         } else {
-            item { SectionTitle("Focus score") }
-            item { Text("$focus% of your time is in your top 3 apps", fontSize = 16.sp,
-                color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(16.dp)) }
-            item { SectionTitle("Last 7 days (minutes)") }
-            items(trend) { b ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(b.label, Modifier.width(42.dp), fontSize = 12.sp)
-                    Box(Modifier.height(14.dp).weight(1f).clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)) {
-                        Box(Modifier.fillMaxHeight().width((b.minutes.coerceAtMost(240).toInt() * 100 / 240).coerceAtLeast(1).dp)
-                            .background(MaterialTheme.colorScheme.primary))
+            item {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1 to "Today", 7 to "7 days", 30 to "30 days").forEach { (days, label) ->
+                        FilterChip(selected = period == days, onClick = { period = days }, label = { Text(label) })
                     }
-                    Spacer(Modifier.width(8.dp)); Text("${b.minutes}", fontSize = 11.sp)
                 }
             }
-            item { SectionTitle("Top apps") }
-            items(breakdown) { b ->
-                ListItem(headlineContent = { Text(b.label) },
-                    supportingContent = { Text("${b.minutes} min · ${String.format("%.0f%%", b.percent)}") })
+            item {
+                Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                    Column(Modifier.padding(18.dp)) {
+                        Text("Total screen time $periodLabel", fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.75f))
+                        Text("${totalMin / 60}h ${totalMin % 60}m", fontSize = 30.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("$totalLaunches app launches · focus score $focus% (share of top 3 apps)",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.8f))
+                    }
+                }
+            }
+            item { SectionTitle("Trend ($periodLabel)") }
+            items(trend) { b ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(b.label, Modifier.width(52.dp), fontSize = 11.sp)
+                    Box(Modifier.height(14.dp).weight(1f).clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)) {
+                        val pct = if (trend.isEmpty()) 0 else (b.minutes * 100 / (trend.maxOfOrNull { it.minutes } ?: 1)).toInt()
+                        Box(Modifier.fillMaxHeight().width((pct.coerceIn(0, 100) / 2).coerceAtLeast(2).dp)
+                            .background(MaterialTheme.colorScheme.primary))
+                    }
+                    Spacer(Modifier.width(8.dp)); Text("${b.minutes}m", fontSize = 11.sp)
+                }
+            }
+            item { SectionTitle("By category ($periodLabel)") }
+            if (cats.isEmpty()) {
+                item { Text("No category data yet for this period.", fontSize = 12.sp, modifier = Modifier.padding(16.dp)) }
+            } else {
+                val catTotal = cats.values.sum().coerceAtLeast(1)
+                items(cats.entries.sortedByDescending { it.value }.toList()) { (cat, mins) ->
+                    ListItem(
+                        headlineContent = { Text(cat) },
+                        supportingContent = { Text("${mins}m · ${String.format("%.0f%%", mins * 100.0 / catTotal)}") }
+                    )
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("APPS ($periodLabel)", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                    var expanded by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton(onClick = { expanded = true }) { Text("Sort: $sortBy") }
+                        DropdownMenu(expanded, { expanded = false }) {
+                            listOf("Time", "Launches", "Name").forEach { opt ->
+                                DropdownMenuItem(text = { Text(opt) }, onClick = { sortBy = opt; expanded = false })
+                            }
+                        }
+                    }
+                }
+            }
+            items(sortedApps) { b ->
+                val pkg = b.packageName ?: ""
+                ListItem(
+                    headlineContent = { Text(b.label) },
+                    supportingContent = {
+                        Text("${b.minutes} min · ${String.format("%.0f%%", b.percent)} · ${launches[pkg] ?: 0} launches")
+                    }
+                )
             }
         }
     }
@@ -868,9 +1103,14 @@ private fun UpdateSettings(vm: LauncherViewModel) {
                                     .setTitle("Lumina ${rel.tag_name}")
                                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                                     .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, asset.name)
-                                val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                                dm.enqueue(request)
-                                status = "Downloading ${asset.name}…"
+                                runCatching {
+                                    val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                                    dm.enqueue(request)
+                                    status = "Downloading ${asset.name}…"
+                                }.onFailure {
+                                    status = "Download failed: ${it.message}"
+                                    Toast.makeText(context, "Download failed — check storage and connection", Toast.LENGTH_LONG).show()
+                                }
                             }
                         }) { Text("Download & install ${rel.tag_name}") }
                         Text("The APK is downloaded from the official GitHub release and installed only with your consent.",

@@ -87,10 +87,13 @@ data class AiProvider(
 )
 
 val AI_PRESETS = listOf(
-    AiProvider("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.0-flash", "AIza"),
+    AiProvider("pollinations", "Pollinations AI (free, no key)", "https://gen.pollinations.ai/v1", "openai", "", false),
+    AiProvider("kilo", "Kilo AI Gateway", "https://api.kilo.ai/api/gateway", "anthropic/claude-sonnet-4", ""),
+    AiProvider("ovh", "OVHcloud AI Endpoints", "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "Meta-Llama-3_3-70B-Instruct", ""),
+    AiProvider("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash", "AIza"),
     AiProvider("openai", "ChatGPT (OpenAI)", "https://api.openai.com/v1", "gpt-4o-mini", "sk-"),
     AiProvider("nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct", "nvapi-"),
-    AiProvider("claude", "Anthropic Claude", "https://api.anthropic.com/v1", "claude-3-5-sonnet-latest", "sk-ant-"),
+    AiProvider("claude", "Anthropic Claude", "https://api.anthropic.com/v1", "claude-sonnet-4-5", "sk-ant-"),
     AiProvider("openrouter", "OpenRouter (any model)", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini", "sk-or-"),
     AiProvider("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", "sk-"),
     AiProvider("mistral", "Mistral AI", "https://api.mistral.ai/v1", "mistral-small-latest", ""),

@@ -2,6 +2,8 @@ package com.lumina.launcher.ui.settings
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -61,7 +63,7 @@ fun HiddenAppsScreen(vm: LauncherViewModel, onClose: () -> Unit) {
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                 modifier = Modifier.fillMaxWidth().padding(16.dp)
             ) {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
                     Text("Important", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -75,7 +77,7 @@ fun HiddenAppsScreen(vm: LauncherViewModel, onClose: () -> Unit) {
             }
 
             if (!hasPassword) {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
                     Text("Set a password for locked apps", style = MaterialTheme.typography.titleMedium)
                     Text("You may also continue with no password.", fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(0.65f))
@@ -101,7 +103,7 @@ fun HiddenAppsScreen(vm: LauncherViewModel, onClose: () -> Unit) {
                     }
                 }
             } else if (!isUnlocked) {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
                     Text("Enter password to unlock", style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(password, { password = it }, label = { Text("Password") },
                         visualTransformation = PasswordVisualTransformation(), singleLine = true,
@@ -129,7 +131,7 @@ fun HiddenAppsScreen(vm: LauncherViewModel, onClose: () -> Unit) {
                     }
                 }
             } else {
-                LazyColumn(Modifier.padding(horizontal = 8.dp)) {
+                LazyColumn(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                     item { Text("${hidden.size} hidden app(s)", style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(12.dp)) }
                     items(hidden) { app ->

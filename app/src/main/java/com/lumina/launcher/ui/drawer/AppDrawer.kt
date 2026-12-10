@@ -10,7 +10,11 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,7 +36,7 @@ import com.lumina.launcher.data.Settings
 import com.lumina.launcher.model.*
 import org.json.JSONObject
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun AppDrawer(
     vm: LauncherViewModel,
@@ -63,13 +67,14 @@ fun AppDrawer(
         runCatching { JSONObject(iconJson).optString(cat, "📁") }.getOrDefault("📁")
     }
 
-    val filtered = remember(apps, query, selectedCategory, tab, sorting) {
+    val filtered = remember(apps, query, selectedCategory, tab, sorting, layout) {
         var list = apps.filter { it.displayLabel.contains(query, true) }
         when (tab) {
             1 -> list = list.filter { vm.metaFlow.value.firstOrNull { m -> m.packageName == it.packageName }?.favorite == true }
             2 -> list = list.sortedByDescending { it.usageCount }
         }
-        if (selectedCategory != null) list = list.filter { it.category == selectedCategory }
+        if (selectedCategory != null && layout != DrawerLayout.CATEGORIES)
+            list = list.filter { it.category == selectedCategory }
         vm.sortedApps(list, sorting)
     }
 
@@ -129,21 +134,23 @@ fun AppDrawer(
                 }
             }
 
+            val catNames = remember(filtered) { filtered.map { it.category }.distinct().sorted() }
+            val catPages = listOf<String?>(null) + catNames
+            val catPageCount by rememberUpdatedState(catPages.size)
+            val catPager = rememberPagerState(pageCount = { catPageCount.coerceAtLeast(1) })
+            val catScope = rememberCoroutineScope()
+            LaunchedEffect(catPager.currentPage) {
+                selectedCategory = catPages.getOrNull(catPager.currentPage)
+            }
             if (layout == DrawerLayout.CATEGORIES) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-                    val categories = apps.map { it.category }.distinct().sorted()
-                    FilterChip(
-                        selected = selectedCategory == null,
-                        onClick = { selectedCategory = null },
-                        label = { Text("All") }
-                    )
-                    categories.forEach { cat ->
-                        Spacer(Modifier.width(6.dp))
+                    catPages.forEachIndexed { i, cat ->
                         FilterChip(
-                            selected = selectedCategory == cat,
-                            onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
-                            label = { Text("${emojiFor(cat)} $cat") }
+                            selected = catPager.currentPage == i,
+                            onClick = { catScope.launch { catPager.animateScrollToPage(i) } },
+                            label = { Text(if (cat == null) "✨ All" else "${emojiFor(cat)} $cat") }
                         )
+                        Spacer(Modifier.width(6.dp))
                     }
                 }
             }
@@ -163,15 +170,32 @@ fun AppDrawer(
                         DrawerListRow(app, vm, { selected = it })
                     }
                 }
-            } else if (layout == DrawerLayout.CATEGORIES && selectedCategory == null) {
-                val categories = filtered.groupBy { it.category }.toSortedMap()
-                LazyVerticalGrid(GridCells.Fixed(columns), modifier = Modifier.fillMaxSize()) {
-                    categories.forEach { (cat, list) ->
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text("${emojiFor(cat)} ${cat.uppercase()}", style = MaterialTheme.typography.labelLarge,
+            } else if (layout == DrawerLayout.CATEGORIES) {
+                val groups = filtered.groupBy { it.category }.toSortedMap()
+                val pageCats = listOf<String?>(null) + groups.keys.toList()
+                HorizontalPager(state = catPager, modifier = Modifier.fillMaxSize()) { pageIdx ->
+                    val cat = pageCats.getOrNull(pageIdx)
+                    val pageApps = if (cat == null) filtered else groups[cat].orEmpty()
+                    Column(Modifier.fillMaxSize()) {
+                        if (cat == null && query.isBlank()) {
+                            val recents = pageApps.sortedByDescending { it.lastUsed }.take(8)
+                            if (recents.isNotEmpty()) {
+                                Text("🕒 Recent", style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                                    recents.forEach { app ->
+                                        DrawerGridApp(app, shape, labels, labelSize, iconSize, vm, { selected = it })
+                                    }
+                                }
+                            }
+                        } else if (cat != null) {
+                            Text("${emojiFor(cat)} ${cat.uppercase()} · ${pageApps.size} apps",
+                                style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 10.dp))
                         }
-                        gridItems(list) { app -> DrawerGridApp(app, shape, labels, labelSize, iconSize, vm, { selected = it }) }
+                        LazyVerticalGrid(GridCells.Fixed(columns), modifier = Modifier.fillMaxSize()) {
+                            gridItems(pageApps) { app -> DrawerGridApp(app, shape, labels, labelSize, iconSize, vm, { selected = it }) }
+                        }
                     }
                 }
             } else {

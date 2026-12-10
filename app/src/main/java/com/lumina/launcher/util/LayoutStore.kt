@@ -58,14 +58,24 @@ class LayoutStore(context: Context) {
     }
 
     fun ensureDefaults(apps: List<String>) {
+        // Clean home by default: no apps; the user adds what they want.
         if (homePages.isEmpty()) {
-            val pages = apps.chunked(20).map { it.toList() }
-            homePages = if (pages.isEmpty()) listOf(emptyList()) else pages
+            homePages = listOf(emptyList())
         }
         if (dockPages.isEmpty()) {
-            dockPages = listOf(
-                listOf("com.google.android.dialer", "com.google.android.gm", "com.android.messaging", "com.google.android.apps.maps", "com.android.camera2")
+            // Default dock: Phone, Camera, Messages, Photos (first matching OEM package each).
+            val wanted = listOf(
+                listOf("com.google.android.dialer", "com.android.dialer", "com.samsung.android.dialer", "com.oneplus.dialer"),
+                listOf("com.android.camera2", "com.google.android.GoogleCamera", "com.sec.android.app.camera", "com.oneplus.camera"),
+                listOf("com.google.android.apps.messaging", "com.android.messaging", "com.samsung.android.messaging", "com.oneplus.mms"),
+                listOf("com.google.android.apps.photos", "com.android.gallery3d", "com.samsung.android.gallery", "com.oneplus.gallery")
             )
+            val picked = mutableListOf<String>()
+            wanted.forEach { candidates ->
+                candidates.firstOrNull { it in apps }?.let { if (it !in picked) picked.add(it) }
+            }
+            apps.firstOrNull { it !in picked }?.let { if (picked.size < 4) picked.add(it) }
+            dockPages = listOf(picked.take(4))
         }
     }
 

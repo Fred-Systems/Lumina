@@ -40,11 +40,15 @@ class AIRepository(private val context: Context) {
             val key = settings.aiKey.first()
             val model = settings.aiModel.first().ifBlank { provider.defaultModel }
             val system = settings.aiSystemPrompt.first()
+            val aiName = settings.aiName.first()
+            val systemPrompt = if (aiName.isNotBlank())
+                system + "\nYour name (chosen by the user) is: " + aiName + ". Introduce yourself by that name when asked."
+            else system
             val memoryBlock = memoryContext()
             val url = buildUrl(provider, model, key)
 
             val messages = JSONArray()
-            messages.put(JSONObject().put("role", "system").put("content", system + memoryBlock))
+            messages.put(JSONObject().put("role", "system").put("content", systemPrompt + memoryBlock))
             history.takeLast(20).forEach { msg ->
                 messages.put(JSONObject().put("role", msg.role).put("content", msg.content))
             }
@@ -59,7 +63,7 @@ class AIRepository(private val context: Context) {
                 }
                 JSONObject()
                     .put("model", model).put("max_tokens", 1024)
-                    .put("system", system + memoryBlock).put("messages", filtered)
+                    .put("system", systemPrompt + memoryBlock).put("messages", filtered)
             } else {
                 JSONObject().put("model", model).put("messages", messages)
                     .put("temperature", settings.aiTemperature.first())
@@ -97,6 +101,39 @@ class AIRepository(private val context: Context) {
         } catch (e: Exception) {
             AiResult.Error(e.message ?: "Unknown error")
         }
+    }
+
+    /** Fetches the live model list for a provider (OpenAI-compatible GET /models). */
+    suspend fun fetchModels(provider: AiProvider, key: String): List<String> = withContext(Dispatchers.IO) {
+        val base = provider.baseUrl.trimEnd('/')
+        if (base.isBlank()) return@withContext emptyList()
+        runCatching {
+            val url = if (provider.id == "gemini") "$base/models?key=$key" else "$base/models"
+            val builder = Request.Builder().url(url).header("Accept", "application/json")
+            if (provider.id == "claude") {
+                builder.header("x-api-key", key).header("anthropic-version", "2023-06-01")
+            } else if (key.isNotBlank()) {
+                builder.header("Authorization", "Bearer $key")
+            }
+            var result: List<String> = emptyList()
+            client.newCall(builder.build()).execute().use { response ->
+                if (response.isSuccessful) {
+                    val raw = response.body?.string().orEmpty()
+                    val root = JSONObject(raw)
+                    val arr = when {
+                        root.has("data") -> root.getJSONArray("data")
+                        root.has("models") -> root.getJSONArray("models")
+                        else -> JSONArray()
+                    }
+                    result = (0 until arr.length()).mapNotNull { i ->
+                        val obj = arr.optJSONObject(i)
+                        (obj?.optString("id")?.ifBlank { null }
+                            ?: obj?.optString("name")?.removePrefix("models/")?.ifBlank { null })
+                    }
+                }
+            }
+            result
+        }.getOrDefault(emptyList())
     }
 
     private fun buildUrl(provider: AiProvider, model: String, key: String): String = when {

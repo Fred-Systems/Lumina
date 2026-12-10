@@ -40,16 +40,16 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private fun bumpLayout() { _layoutVersion.value++ }
 
     val homeColumns = settings.homeColumns.stateIn(viewModelScope, SharingStarted.Eagerly, 4)
-    val homeRows = settings.homeRows.stateIn(viewModelScope, SharingStarted.Eagerly, 6)
+    val homeRows = settings.homeRows.stateIn(viewModelScope, SharingStarted.Eagerly, 3)
     val drawerColumns = settings.drawerColumns.stateIn(viewModelScope, SharingStarted.Eagerly, 4)
-    val dockColumns = settings.dockColumns.stateIn(viewModelScope, SharingStarted.Eagerly, 5)
-    val drawerLayout = settings.drawerLayout.stateIn(viewModelScope, SharingStarted.Eagerly, DrawerLayout.ALL_APPS)
+    val dockColumns = settings.dockColumns.stateIn(viewModelScope, SharingStarted.Eagerly, 4)
+    val drawerLayout = settings.drawerLayout.stateIn(viewModelScope, SharingStarted.Eagerly, DrawerLayout.CATEGORIES)
     val sortMode = settings.sortMode.stateIn(viewModelScope, SharingStarted.Eagerly, SortMode.ALPHABETICAL)
     val themeMode = settings.themeMode.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.DARK)
     val homeShape = settings.homeIconShape.stateIn(viewModelScope, SharingStarted.Eagerly, IconShape.ROUNDED_SQUARE)
     val drawerShape = settings.drawerIconShape.stateIn(viewModelScope, SharingStarted.Eagerly, IconShape.CIRCLE)
     val dockShape = settings.dockIconShape.stateIn(viewModelScope, SharingStarted.Eagerly, IconShape.ROUNDED_SQUARE)
-    val showLabels = settings.showLabels.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val showLabels = settings.showLabels.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val swipeUpSearch = settings.swipeUpSearch.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val t9Dialing = settings.t9Dialing.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val t9AutoOpen = settings.t9AutoOpen.stateIn(viewModelScope, SharingStarted.Eagerly, true)
@@ -60,11 +60,13 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     val updateEnabled = settings.updateCheckEnabled.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val weatherCity = settings.weatherCity.stateIn(viewModelScope, SharingStarted.Eagerly, "")
     val zmanimLocation = settings.zmanimLocation.stateIn(viewModelScope, SharingStarted.Eagerly, "Jerusalem")
-    val clock24h = settings.clock24h.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val clock24h = settings.clock24h.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val showSeconds = settings.showSeconds.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val habitLearning = settings.habitLearning.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val smartDockEnabled = settings.smartDock.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val swipeUpAction = settings.swipeUpAction.stateIn(viewModelScope, SharingStarted.Eagerly, "DRAWER")
+    val lockedAccess = settings.lockedAccess.stateIn(viewModelScope, SharingStarted.Eagerly, "TOP_BAR")
+    val permissionsAsked = settings.permissionsAsked.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val safeModeActive = settings.safeModeActive.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val safePasswordSet = settings.safePwHash.stateIn(viewModelScope, SharingStarted.Eagerly, "").map { it.isNotBlank() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -86,6 +88,11 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         val loaded = repo.loadApps()
         _apps.value = loaded
         layout.ensureDefaults(loaded.map { it.packageName })
+        runCatching {
+            if (db.widgets().flow().first().isEmpty()) {
+                db.widgets().add(WidgetEntity(type = "DIGITAL_CLOCK", page = 0, widthCells = 4, heightCells = 1))
+            }
+        }
         recomputeSmartDock()
     }
 

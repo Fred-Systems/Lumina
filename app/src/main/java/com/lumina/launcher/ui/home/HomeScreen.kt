@@ -4,6 +4,7 @@ import android.graphics.drawable.Drawable
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -45,15 +46,18 @@ import kotlin.math.absoluteValue
 
 @Composable
 fun AndroidIcon(drawable: Drawable?, modifier: Modifier = Modifier) {
-    if (drawable == null) {
-        Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+    val bitmap = remember(drawable) {
+        if (drawable == null) null else runCatching {
+            drawable.setBounds(0, 0, 144, 144)
+            val bmp = android.graphics.Bitmap.createBitmap(144, 144, android.graphics.Bitmap.Config.ARGB_8888)
+            drawable.draw(android.graphics.Canvas(bmp))
+            bmp
+        }.getOrNull()
+    }
+    if (bitmap != null) {
+        Image(bitmap.asImageBitmap(), contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
     } else {
-        AsyncImage(
-            model = drawable,
-            contentDescription = null,
-            modifier = modifier,
-            contentScale = ContentScale.Crop
-        )
+        Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
     }
 }
 
@@ -69,6 +73,7 @@ fun AppIcon(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val iconStyle by remember { Settings(context) }.iconStyle.collectAsState("GLASS")
     Column(
         modifier = modifier
             .clip(MaterialTheme.shapes.medium)
@@ -89,15 +94,22 @@ fun AppIcon(
                 )
             } else {
                 AndroidIcon(app.icon, Modifier.fillMaxSize())
+                if (iconStyle == "GLASS") {
+                    Box(Modifier.fillMaxSize().background(
+                        Brush.linearGradient(listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)))))
+                }
             }
         }
         if (showLabel) {
             Spacer(Modifier.height(4.dp))
+            val labelFont = if (app.displayLabel.length > 16) labelSize * 0.82f else labelSize.toFloat()
             Text(
-                app.displayLabel, fontSize = labelSize.sp, maxLines = 2,
+                app.displayLabel, fontSize = labelFont.sp, lineHeight = (labelFont * 1.15f).sp, maxLines = 2,
                 textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().height(30.dp)
             )
         }
     }
@@ -120,6 +132,7 @@ fun AppLongPressSheet(
     var showIconPicker by remember { mutableStateOf(false) }
     var showSplitPicker by remember { mutableStateOf(false) }
     var iconPrompt by remember { mutableStateOf("") }
+    var generatedIconUrl by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(16.dp).fillMaxWidth()) {
@@ -211,8 +224,33 @@ fun AppLongPressSheet(
             title = { Text("Change icon") },
             text = {
                 Column {
-                    Text("Describe an icon and Lumina generates it with a free, no-signup image service.", fontSize = 12.sp)
+                    Text("Describe an icon and Lumina generates it with a free, no-signup image service. Preview it first — then use it, save it to Lumina's gallery, or save it to your device gallery.", fontSize = 12.sp)
                     OutlinedTextField(iconPrompt, { iconPrompt = it }, label = { Text("e.g. golden fox on purple") }, singleLine = true)
+                    generatedIconUrl?.let { url ->
+                        Spacer(Modifier.height(10.dp))
+                        AsyncImage(model = url, contentDescription = "Generated icon preview",
+                            modifier = Modifier.fillMaxWidth().height(170.dp).clip(MaterialTheme.shapes.medium),
+                            contentScale = ContentScale.Crop)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TextButton(onClick = {
+                                vm.setIcon(app, url); showIconPicker = false
+                            }) { Text("Use as icon") }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    com.lumina.launcher.util.ImageSaver.download(url)?.let { bmp ->
+                                        com.lumina.launcher.util.ImageSaver.saveToLumina(context, bmp, "icons", "icon_${app.packageName}")
+                                    }
+                                }
+                            }) { Text("Save to Lumina") }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    com.lumina.launcher.util.ImageSaver.download(url)?.let { bmp ->
+                                        com.lumina.launcher.util.ImageSaver.saveToDeviceGallery(context, bmp, "lumina_icon_${app.label}")
+                                    }
+                                }
+                            }) { Text("Save to gallery") }
+                        }
+                    }
                     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
                         androidx.activity.result.contract.ActivityResultContracts.GetContent()
                     ) { uri -> if (uri != null) { vm.setIcon(app, uri.toString()); showIconPicker = false } }
@@ -222,10 +260,9 @@ fun AppLongPressSheet(
             confirmButton = {
                 TextButton(onClick = {
                     if (iconPrompt.isNotBlank()) {
-                        vm.setIcon(app, com.lumina.launcher.icons.ImageGenerator.url(iconPrompt))
+                        generatedIconUrl = com.lumina.launcher.icons.ImageGenerator.url(iconPrompt)
                     }
-                    showIconPicker = false
-                }) { Text("Generate") }
+                }) { Text(if (generatedIconUrl == null) "Generate & preview" else "Regenerate") }
             },
             dismissButton = { TextButton(onClick = { showIconPicker = false }) { Text("Cancel") } }
         )
@@ -289,18 +326,38 @@ fun HomeScreen(
     }
 
     val swipeAction by vm.swipeUpAction.collectAsState()
-    val nested = remember {
-        object : NestedScrollConnection {
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y < -140) {
-                    if (swipeAction == "SEARCH") onOpenSearch() else onOpenDrawer()
-                }
-                return Offset.Zero
-            }
-        }
-    }
+    val lockedAccess by vm.lockedAccess.collectAsState()
+    val curSwipeAction by rememberUpdatedState(swipeAction)
+    val curLockedAccess by rememberUpdatedState(lockedAccess)
+    val curSearch by rememberUpdatedState(onOpenSearch)
+    val curDrawer by rememberUpdatedState(onOpenDrawer)
+    val curHidden by rememberUpdatedState(onOpenHidden)
 
-    Box(Modifier.fillMaxSize().nestedScroll(nested)) {
+    Box(
+        Modifier.fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    var totalDy = 0f
+                    var tracking = false
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull() ?: continue
+                        if (change.pressed) {
+                            if (!tracking) { tracking = true; totalDy = 0f }
+                        } else if (tracking) {
+                            totalDy += change.position.y - change.previousPosition.y
+                            if (totalDy < -170f) {
+                                if (curSwipeAction == "SEARCH") curSearch() else curDrawer()
+                            }
+                            tracking = false
+                        }
+                    }
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { if (curLockedAccess == "DOUBLE_TAP") curHidden() })
+            }
+    ) {
         if (homeWpUri.startsWith("http") || homeWpUri.startsWith("content://")) {
             AsyncImage(model = homeWpUri, contentDescription = null,
                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -325,7 +382,8 @@ fun HomeScreen(
                             WidgetHost(
                                 type = runCatching { WidgetType.valueOf(w.type) }.getOrDefault(WidgetType.DIGITAL_CLOCK),
                                 modifier = Modifier.width(230.dp).heightIn(max = 172.dp).padding(end = 8.dp),
-                                settings = settings, onOpenSearch = onOpenSearch, onOpenAi = onOpenAi
+                                settings = settings, onOpenSearch = onOpenSearch, onOpenAi = onOpenAi,
+                                onClockClick = { vm.lockedAccess.value.let { if (it == "CLOCK_TAP") onOpenHidden() } }
                             )
                         }
                     }

@@ -26,7 +26,11 @@ import com.lumina.launcher.data.AppRepository
 import com.lumina.launcher.data.ContactResult
 import com.lumina.launcher.data.FileResult
 import com.lumina.launcher.data.MessageThreadResult
+import coil.compose.AsyncImage
+import com.lumina.launcher.ai.AIRepository
+import com.lumina.launcher.ai.AiResult
 import com.lumina.launcher.data.Settings
+import kotlinx.coroutines.launch
 import com.lumina.launcher.model.AppInfo
 import com.lumina.launcher.ui.home.AndroidIcon
 import com.lumina.launcher.ui.home.LauncherViewModel
@@ -69,6 +73,31 @@ fun SearchScreen(
     val autoOpen by vm.t9AutoOpen.collectAsState(true)
     val recents by vm.settings.recentsEnabled.collectAsState(true)
     val suggestions by vm.settings.suggestionsEnabled.collectAsState(true)
+
+    val aiRepo = remember { AIRepository(context) }
+    val scope = rememberCoroutineScope()
+    var aiBusy by remember { mutableStateOf(false) }
+    var aiAnswer by remember { mutableStateOf<String?>(null) }
+    var aiImageUrl by remember { mutableStateOf<String?>(null) }
+    fun askAiInline(q: String) {
+        if (q.isBlank()) { onOpenAi(q); return }
+        if (aiBusy) return
+        aiBusy = true; aiAnswer = null; aiImageUrl = null
+        scope.launch {
+            val wantsImage = listOf("draw", "image", "picture", "wallpaper", "photo of", "paint").any { q.contains(it, true) }
+            if (wantsImage) {
+                val encoded = java.net.URLEncoder.encode(q, "UTF-8")
+                aiImageUrl = "https://image.pollinations.ai/prompt/$encoded?width=768&height=768&seed=${(Math.random() * 100000).toInt()}&nologo=true&enhance=true"
+            } else {
+                aiAnswer = when (val r = aiRepo.send(q, emptyList())) {
+                    is AiResult.Text -> r.value
+                    is AiResult.Command -> aiRepo.executeCommand(r)
+                    is AiResult.Error -> "Error: ${r.message}"
+                }
+            }
+            aiBusy = false
+        }
+    }
 
     var query by remember { mutableStateOf("") }
     var contacts by remember { mutableStateOf<List<ContactResult>>(emptyList()) }
@@ -139,7 +168,7 @@ fun SearchScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val chips = listOf(
-                "✨ Ask AI" to { onOpenAi(query) },
+                "✨ Ask AI" to { askAiInline(query) },
                 "📱 Apps" to {},
                 "👤 People" to {},
                 "💬 Messages" to {},
@@ -212,13 +241,55 @@ fun SearchScreen(
             if (contacts.isNotEmpty()) {
                 item { SectionLabel("Contacts") }
                 items(contacts) { c ->
-                    ResultCard(Icons.Default.Person, c.name, c.number) { repo.dial(c.number) }
+                    Box(
+                        Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                    ) {
+                        Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(42.dp).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Person, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f).clickable { repo.dial(c.number) }) {
+                                Text(c.name, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Text(c.number, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.6f))
+                            }
+                            IconButton(onClick = { repo.dial(c.number) }) {
+                                Icon(Icons.Default.Call, "Call", tint = MaterialTheme.colorScheme.primary)
+                            }
+                            IconButton(onClick = {
+                                val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO).apply {
+                                    data = android.net.Uri.parse("smsto:${c.number}")
+                                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                runCatching { context.startActivity(intent) }
+                            }) { Icon(Icons.Default.Message, "Message", tint = MaterialTheme.colorScheme.primary) }
+                        }
+                    }
                 }
             }
             if (messages.isNotEmpty()) {
                 item { SectionLabel("Messages") }
                 items(messages) { m ->
-                    ResultCard(Icons.Default.Message, m.address, m.body) {}
+                    ResultCard(Icons.Default.Message, m.contactName ?: m.address, m.body) {
+                        val threadUri = android.net.Uri.parse("content://mms-sms/conversation/${m.threadId}")
+                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                            setDataAndType(threadUri, "vnd.android.cursor.dir/mms-sms")
+                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        val opened = runCatching { context.startActivity(intent); true }.getOrDefault(false)
+                        if (!opened) {
+                            val fallback = android.content.Intent(android.content.Intent.ACTION_SENDTO).apply {
+                                data = android.net.Uri.parse("smsto:${m.address}")
+                                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            runCatching { context.startActivity(fallback) }
+                        }
+                    }
                 }
             }
             if (files.isNotEmpty()) {
@@ -234,6 +305,46 @@ fun SearchScreen(
                             tint = MaterialTheme.colorScheme.onSurface.copy(0.4f))
                         Spacer(Modifier.height(8.dp))
                         Text("Nothing found for “$query”", color = MaterialTheme.colorScheme.onSurface.copy(0.6f))
+                    }
+                }
+            }
+            if (aiBusy) {
+                item {
+                    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Asking AI about “$query”…", fontSize = 13.sp)
+                    }
+                }
+            }
+            aiImageUrl?.let { url ->
+                item {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                        .padding(12.dp)) {
+                        AsyncImage(model = url, contentDescription = "AI generated image",
+                            modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp)),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = { onOpenAi(query) }) { Text("Open full AI area →") }
+                    }
+                }
+            }
+            aiAnswer?.let { ans ->
+                item {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                        .padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("AI answer", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(ans, fontSize = 13.sp, lineHeight = 19.sp)
+                        TextButton(onClick = { onOpenAi(query) }) { Text("Open full AI chat →") }
                     }
                 }
             }
@@ -255,7 +366,7 @@ fun SearchScreen(
                 Spacer(Modifier.height(10.dp))
                 Box(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                        .background(gradient).clickable { onOpenAi(query) }.padding(18.dp)
+                        .background(gradient).clickable { askAiInline(query) }.padding(18.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.AutoAwesome, null, tint = Color.White)
@@ -278,14 +389,12 @@ private fun SectionLabel(text: String) {
 @Composable
 private fun SuggestionCard(app: AppInfo, vm: LauncherViewModel) {
     Column(
-        Modifier.width(84.dp).clip(RoundedCornerShape(20.dp))
+        Modifier.width(76.dp).clip(RoundedCornerShape(20.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
             .clickable { vm.launch(app) }.padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        AndroidIcon(app.icon, Modifier.size(44.dp).clip(CircleShape))
-        Spacer(Modifier.height(6.dp))
-        Text(app.displayLabel, fontSize = 10.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        AndroidIcon(app.icon, Modifier.size(52.dp).clip(CircleShape))
     }
 }
 

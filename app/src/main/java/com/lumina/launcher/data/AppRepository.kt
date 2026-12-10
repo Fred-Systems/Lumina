@@ -13,7 +13,7 @@ import com.lumina.launcher.data.UsageEventEntity
 import kotlinx.coroutines.withContext
 
 data class ContactResult(val name: String, val number: String, val uri: Uri?)
-data class MessageThreadResult(val address: String, val body: String, val date: Long)
+data class MessageThreadResult(val address: String, val body: String, val date: Long, val threadId: Long = 0, val contactName: String? = null)
 data class FileResult(val name: String, val uri: Uri, val size: Long)
 
 class AppRepository(private val context: Context) {
@@ -112,13 +112,15 @@ class AppRepository(private val context: Context) {
         runCatching {
             val uri = Uri.parse("content://sms")
             val cursor = context.contentResolver.query(
-                uri, arrayOf("address", "body", "date"), "body LIKE ?", arrayOf("%$query%"), "date DESC"
+                uri, arrayOf("address", "body", "date", "thread_id"), "body LIKE ?", arrayOf("%$query%"), "date DESC"
             )
             cursor?.use {
                 val a = it.getColumnIndex("address"); val b = it.getColumnIndex("body")
-                val d = it.getColumnIndex("date")
+                val d = it.getColumnIndex("date"); val t = it.getColumnIndex("thread_id")
                 while (it.moveToNext() && results.size < 30) {
-                    results.add(MessageThreadResult(it.getString(a) ?: "", it.getString(b) ?: "", it.getLong(d)))
+                    val address = it.getString(a) ?: ""
+                    results.add(MessageThreadResult(address, it.getString(b) ?: "", it.getLong(d),
+                        if (t >= 0) it.getLong(t) else 0L, contactNameFor(address)))
                 }
             }
         }
@@ -180,6 +182,15 @@ class AppRepository(private val context: Context) {
             firstOk && secondOk
         }.getOrDefault(false)
     }
+
+    private fun contactNameFor(number: String): String? = runCatching {
+        val uri = Uri.withAppendedPath(
+            android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+        context.contentResolver.query(uri,
+            arrayOf(android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
 
     fun dial(number: String) {
         val intent = android.content.Intent(android.content.Intent.ACTION_DIAL).apply {
