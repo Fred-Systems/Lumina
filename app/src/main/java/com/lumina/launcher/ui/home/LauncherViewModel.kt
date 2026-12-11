@@ -61,7 +61,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     val weatherCity = settings.weatherCity.stateIn(viewModelScope, SharingStarted.Eagerly, "")
     val zmanimLocation = settings.zmanimLocation.stateIn(viewModelScope, SharingStarted.Eagerly, "Jerusalem")
     val clock24h = settings.clock24h.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-    val showSeconds = settings.showSeconds.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val showSeconds = settings.showSeconds.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val habitLearning = settings.habitLearning.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val smartDockEnabled = settings.smartDock.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val swipeUpAction = settings.swipeUpAction.stateIn(viewModelScope, SharingStarted.Eagerly, "DRAWER")
@@ -89,7 +89,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         _apps.value = loaded
         layout.ensureDefaults(loaded.map { it.packageName })
         runCatching {
-            if (db.widgets().flow().first().isEmpty()) {
+            val existing = db.widgets().flow().first()
+            val clocks = existing.filter { it.type == "DIGITAL_CLOCK" }
+            if (clocks.size > 1) clocks.drop(1).forEach { db.widgets().remove(it.id) }
+            if (existing.isEmpty()) {
                 db.widgets().add(WidgetEntity(type = "DIGITAL_CLOCK", page = 0, widthCells = 4, heightCells = 1))
             }
         }

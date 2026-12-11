@@ -180,8 +180,8 @@ private fun TopBar(
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("Lumina", fontWeight = FontWeight.Bold, fontSize = 15.sp,
-            color = MaterialTheme.colorScheme.onSurface,
+        Text("LUMINA", fontWeight = FontWeight.Light, fontSize = 11.sp, letterSpacing = 4.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
             modifier = Modifier.pointerInput(lockAccess) {
                 detectTapGestures(onLongPress = { if (lockAccess == "LONG_PRESS_TITLE") onHidden() })
             })

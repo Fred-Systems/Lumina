@@ -96,7 +96,7 @@ class Settings(private val context: Context) {
         val ZMANIM_LOCATION = stringPref("zmanim_location", "My location")
         val ZMANIM_SHOW_SECOND_ZMANIM = boolPref("zmanim_show_second", false)
         val CLOCK_24H = boolPref("clock_24h", false)
-        val SHOW_SECONDS = boolPref("show_seconds", true)
+        val SHOW_SECONDS = boolPref("show_seconds", false)
         val AI_LAUNCHER_SHORTCUT = boolPref("ai_launcher_shortcut", true)
 
         val HABIT_LEARNING = boolPref("habit_learning", true)

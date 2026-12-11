@@ -143,14 +143,25 @@ fun AppDrawer(
                 selectedCategory = catPages.getOrNull(catPager.currentPage)
             }
             if (layout == DrawerLayout.CATEGORIES) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
                     catPages.forEachIndexed { i, cat ->
-                        FilterChip(
-                            selected = catPager.currentPage == i,
-                            onClick = { catScope.launch { catPager.animateScrollToPage(i) } },
-                            label = { Text(if (cat == null) "✨ All" else "${emojiFor(cat)} $cat") }
-                        )
-                        Spacer(Modifier.width(6.dp))
+                        val selectedTab = catPager.currentPage == i
+                        Column(
+                            Modifier.clickable { catScope.launch { catPager.animateScrollToPage(i) } }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                if (cat == null) "All" else cat,
+                                fontSize = 14.sp,
+                                fontWeight = if (selectedTab) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
+                                color = if (selectedTab) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Box(Modifier.width(20.dp).height(2.dp).clip(RoundedCornerShape(2.dp))
+                                .background(if (selectedTab) MaterialTheme.colorScheme.primary else Color.Transparent))
+                        }
                     }
                 }
             }
@@ -189,7 +200,7 @@ fun AppDrawer(
                                 }
                             }
                         } else if (cat != null) {
-                            Text("${emojiFor(cat)} ${cat.uppercase()} · ${pageApps.size} apps",
+                            Text("${cat.uppercase()}  ·  ${pageApps.size}",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 10.dp))
                         }

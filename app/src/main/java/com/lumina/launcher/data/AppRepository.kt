@@ -43,7 +43,8 @@ class AppRepository(private val context: Context) {
                 packageName = appInfo.packageName,
                 activityName = resolved.activityInfo.name,
                 label = label,
-                icon = runCatching { resolved.loadIcon(pm) }.getOrNull(),
+                icon = runCatching { resolved.loadIcon(pm) }.getOrNull()
+                    ?: runCatching { pm.getApplicationIcon(appInfo.packageName) }.getOrNull(),
                 isSystem = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0,
                 category = m?.category ?: guessCategory(label, appInfo.packageName),
                 customLabel = m?.customLabel,

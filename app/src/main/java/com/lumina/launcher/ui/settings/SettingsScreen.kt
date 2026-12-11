@@ -125,8 +125,9 @@ fun SettingsScreen(vm: LauncherViewModel, onClose: () -> Unit) {
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text.uppercase(), style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+    Text(text.uppercase(), style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 2.sp),
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
 }
 
 @Composable
@@ -140,16 +141,14 @@ private fun IntSlider(label: String, value: Int, range: IntRange, onChanged: (In
 
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, subtitle: String? = null, onChanged: (Boolean) -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-    ) {
+    Column {
         ListItem(
             headlineContent = { Text(label, fontSize = 14.sp) },
             supportingContent = subtitle?.let { { Text(it, fontSize = 11.sp) } },
             trailingContent = { Switch(checked, onChanged) }
         )
+        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f),
+            modifier = Modifier.padding(horizontal = 16.dp))
     }
 }
 
@@ -726,8 +725,26 @@ private fun AiSettings(vm: LauncherViewModel, onOpenChat: () -> Unit) {
     var showModelPicker by remember { mutableStateOf(false) }
     var fetchedModels by remember { mutableStateOf<List<String>>(emptyList()) }
     var fetchingModels by remember { mutableStateOf(false) }
+    var fetchError by remember { mutableStateOf<String?>(null) }
     val aiRepo = remember { com.lumina.launcher.ai.AIRepository(context) }
     val currentPreset = AI_PRESETS.firstOrNull { it.id == provider } ?: AI_PRESETS[0]
+
+    // Auto-fetch the live model list whenever the provider changes; auto-select the newest.
+    LaunchedEffect(provider) {
+        val preset = AI_PRESETS.firstOrNull { it.id == provider } ?: return@LaunchedEffect
+        if (preset.id == "custom" || preset.baseUrl.isBlank()) return@LaunchedEffect
+        fetchingModels = true
+        fetchError = null
+        aiRepo.fetchModels(preset, key)
+            .onSuccess { list ->
+                fetchedModels = list
+                if (list.isNotEmpty() && (model.isBlank() || model !in list)) {
+                    scope.launch { vm.settings.setAiModel(list.first()) }
+                }
+            }
+            .onFailure { fetchError = it.message }
+        fetchingModels = false
+    }
     LazyColumn(Modifier.fillMaxSize()) {
         item { SectionTitle("Provider") }
         items(AI_PRESETS) { p ->
@@ -751,7 +768,9 @@ private fun AiSettings(vm: LauncherViewModel, onOpenChat: () -> Unit) {
                 Button(onClick = {
                     fetchingModels = true
                     scope.launch {
-                        fetchedModels = aiRepo.fetchModels(currentPreset, key)
+                        aiRepo.fetchModels(currentPreset, key)
+                            .onSuccess { fetchedModels = it; fetchError = null }
+                            .onFailure { fetchedModels = emptyList(); fetchError = it.message }
                         fetchingModels = false
                         showModelPicker = true
                     }
@@ -760,6 +779,36 @@ private fun AiSettings(vm: LauncherViewModel, onOpenChat: () -> Unit) {
                 }
                 Text("Grabs the live model list from ${currentPreset.displayName} with your API key, so the choice is always up to date.",
                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.6f))
+            }
+        }
+        item {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text("Available models (live from ${currentPreset.displayName})", fontSize = 13.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                when {
+                    fetchingModels -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Fetching live models…", fontSize = 12.sp)
+                    }
+                    fetchedModels.isNotEmpty() -> fetchedModels.take(25).forEach { m ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable { scope.launch { vm.settings.setAiModel(m) } }
+                                .padding(vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = model == m, onClick = { scope.launch { vm.settings.setAiModel(m) } })
+                            Text(m, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            if (model == m) Text("current", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    else -> Text(
+                        fetchError?.let { "Couldn't load models: $it" } ?: "Tap Fetch to load the current live list.",
+                        fontSize = 11.sp, color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
         item { SectionTitle("Credentials") }
@@ -819,7 +868,7 @@ private fun AiSettings(vm: LauncherViewModel, onOpenChat: () -> Unit) {
             title = { Text("Models from ${currentPreset.displayName}") },
             text = {
                 if (fetchedModels.isEmpty()) {
-                    Text("No models returned. Check your API key / provider, or type a model name manually below.", fontSize = 12.sp)
+                    Text("No models returned.${fetchError?.let { "\n\nError: $it" } ?: ""} Check your API key / provider, or type a model name manually.", fontSize = 12.sp)
                 } else {
                     LazyColumn(Modifier.heightIn(max = 420.dp)) {
                         items(fetchedModels) { m ->

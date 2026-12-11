@@ -103,11 +103,11 @@ class AIRepository(private val context: Context) {
         }
     }
 
-    /** Fetches the live model list for a provider (OpenAI-compatible GET /models). */
-    suspend fun fetchModels(provider: AiProvider, key: String): List<String> = withContext(Dispatchers.IO) {
+    /** Fetches the live model list for a provider (OpenAI-compatible GET /models), newest/preferred first. */
+    suspend fun fetchModels(provider: AiProvider, key: String): Result<List<String>> = withContext(Dispatchers.IO) {
         val base = provider.baseUrl.trimEnd('/')
-        if (base.isBlank()) return@withContext emptyList()
-        runCatching {
+        if (base.isBlank()) return@withContext Result.failure(IllegalArgumentException("No endpoint for this provider"))
+        try {
             val url = if (provider.id == "gemini") "$base/models?key=$key" else "$base/models"
             val builder = Request.Builder().url(url).header("Accept", "application/json")
             if (provider.id == "claude") {
@@ -115,25 +115,45 @@ class AIRepository(private val context: Context) {
             } else if (key.isNotBlank()) {
                 builder.header("Authorization", "Bearer $key")
             }
-            var result: List<String> = emptyList()
+            var models: List<String> = emptyList()
             client.newCall(builder.build()).execute().use { response ->
-                if (response.isSuccessful) {
-                    val raw = response.body?.string().orEmpty()
-                    val root = JSONObject(raw)
-                    val arr = when {
-                        root.has("data") -> root.getJSONArray("data")
-                        root.has("models") -> root.getJSONArray("models")
-                        else -> JSONArray()
-                    }
-                    result = (0 until arr.length()).mapNotNull { i ->
-                        val obj = arr.optJSONObject(i)
-                        (obj?.optString("id")?.ifBlank { null }
-                            ?: obj?.optString("name")?.removePrefix("models/")?.ifBlank { null })
-                    }
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("HTTP ${response.code}: ${raw.take(220)}")
+                }
+                val root = JSONObject(raw)
+                val arr = when {
+                    root.has("data") -> root.getJSONArray("data")
+                    root.has("models") -> root.getJSONArray("models")
+                    else -> JSONArray()
+                }
+                models = (0 until arr.length()).mapNotNull { i ->
+                    val obj = arr.optJSONObject(i)
+                    (obj?.optString("id")?.ifBlank { null }
+                        ?: obj?.optString("name")?.removePrefix("models/")?.ifBlank { null })
                 }
             }
-            result
-        }.getOrDefault(emptyList())
+            Result.success(sortModels(models))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun sortModels(models: List<String>): List<String> {
+        val preferred = listOf(
+            "gemini-3", "gemini-2.5", "gpt-5", "gpt-4.1", "gpt-4o", "o4-mini", "o3",
+            "claude-sonnet-4", "claude-opus-4", "llama-3.3", "llama-4", "deepseek-v3", "deepseek-chat",
+            "qwen3", "mistral-large", "grok-4", "command-a"
+        )
+        fun score(m: String): Int {
+            val lower = m.lowercase()
+            var best = 0
+            preferred.forEachIndexed { idx, pat ->
+                if (lower.contains(pat)) best = maxOf(best, preferred.size - idx)
+            }
+            return best
+        }
+        return models.sortedWith(compareByDescending<String> { score(it) }.thenByDescending { it })
     }
 
     private fun buildUrl(provider: AiProvider, model: String, key: String): String = when {

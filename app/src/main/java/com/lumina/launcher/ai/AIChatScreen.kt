@@ -43,6 +43,10 @@ fun AIChatScreen(
     var input by remember { mutableStateOf(initialPrompt) }
     var busy by remember { mutableStateOf(false) }
     var showProviders by remember { mutableStateOf(false) }
+    var pickerProvider by remember { mutableStateOf<AiProvider?>(null) }
+    var pickerModels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var pickerError by remember { mutableStateOf<String?>(null) }
+    var pickerLoading by remember { mutableStateOf(false) }
     var drawerOpen by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     val providerId by settings.aiProvider.collectAsState("pollinations")
@@ -283,29 +287,73 @@ fun AIChatScreen(
 
     if (showProviders) {
         AlertDialog(
-            onDismissRequest = { showProviders = false },
-            title = { Text("AI provider") },
+            onDismissRequest = { showProviders = false; pickerProvider = null },
+            title = { Text(pickerProvider?.displayName ?: "AI provider") },
             text = {
-                LazyColumn {
-                    items(AI_PRESETS) { p ->
-                        ListItem(
-                            headlineContent = { Text(p.displayName) },
-                            supportingContent = { Text(p.defaultModel) },
-                            modifier = Modifier.clickable {
-                                scope.launch { settings.setAiProvider(p.id); settings.setAiModel("") }
-                                showProviders = false
-                            }
-                        )
+                if (pickerProvider == null) {
+                    LazyColumn {
+                        items(AI_PRESETS) { p ->
+                            ListItem(
+                                headlineContent = { Text(p.displayName) },
+                                supportingContent = { Text(if (providerId == p.id) "Selected · ${model.ifBlank { p.defaultModel }}" else p.defaultModel) },
+                                trailingContent = { if (providerId == p.id) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+                                modifier = Modifier.clickable {
+                                    scope.launch { settings.setAiProvider(p.id) }
+                                    pickerProvider = p
+                                    pickerLoading = true
+                                    pickerError = null
+                                    scope.launch {
+                                        repo.fetchModels(p, key)
+                                            .onSuccess { pickerModels = it }
+                                            .onFailure { pickerError = it.message }
+                                        pickerLoading = false
+                                    }
+                                }
+                            )
+                        }
+                        item {
+                            OutlinedTextField(key, { scope.launch { settings.setAiKey(it) } },
+                                label = { Text("API key (optional for Ollama/Pollinations)") }, singleLine = true)
+                            OutlinedTextField(model, { scope.launch { settings.setAiModel(it) } },
+                                label = { Text("Model override") }, singleLine = true)
+                        }
                     }
-                    item {
-                        OutlinedTextField(key, { scope.launch { settings.setAiKey(it) } },
-                            label = { Text("API key (optional for Ollama)") }, singleLine = true)
-                        OutlinedTextField(model, { scope.launch { settings.setAiModel(it) } },
-                            label = { Text("Model override") }, singleLine = true)
+                } else {
+                    Column {
+                        if (pickerLoading) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Fetching live models…", fontSize = 12.sp)
+                            }
+                        } else if (pickerError != null) {
+                            Text("Couldn't load models: $pickerError", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                        } else if (pickerModels.isEmpty()) {
+                            Text("No models returned for this provider. Check the API key, or type a model name manually in Settings → AI.", fontSize = 12.sp)
+                        } else {
+                            LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                                items(pickerModels) { m ->
+                                    ListItem(
+                                        headlineContent = { Text(m, fontSize = 13.sp) },
+                                        trailingContent = { if (model == m) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+                                        modifier = Modifier.clickable {
+                                            scope.launch { settings.setAiModel(m) }
+                                            showProviders = false
+                                            pickerProvider = null
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showProviders = false }) { Text("Done") } }
+            confirmButton = {
+                TextButton(onClick = {
+                    if (pickerProvider != null) pickerProvider = null else showProviders = false
+                }) { Text(if (pickerProvider != null) "Back" else "Done") }
+            }
         )
     }
+
 }

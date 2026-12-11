@@ -18,7 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -46,18 +47,15 @@ import kotlin.math.absoluteValue
 
 @Composable
 fun AndroidIcon(drawable: Drawable?, modifier: Modifier = Modifier) {
-    val bitmap = remember(drawable) {
-        if (drawable == null) null else runCatching {
-            drawable.setBounds(0, 0, 144, 144)
-            val bmp = android.graphics.Bitmap.createBitmap(144, 144, android.graphics.Bitmap.Config.ARGB_8888)
-            drawable.draw(android.graphics.Canvas(bmp))
-            bmp
-        }.getOrNull()
-    }
-    if (bitmap != null) {
-        Image(bitmap.asImageBitmap(), contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
-    } else {
+    if (drawable == null) {
         Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+        return
+    }
+    Canvas(modifier = modifier) {
+        val w = size.width.toInt().coerceAtLeast(1)
+        val h = size.height.toInt().coerceAtLeast(1)
+        drawable.setBounds(0, 0, w, h)
+        drawIntoCanvas { canvas -> drawable.draw(canvas.nativeCanvas) }
     }
 }
 
@@ -371,14 +369,25 @@ fun HomeScreen(
             Column(Modifier.fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(start = 8.dp, end = 8.dp, top = 66.dp, bottom = 150.dp)) {
-                if (widgets.isNotEmpty()) {
+                val pageWidgets = widgets.filter { it.page == real }
+                if (pageWidgets.size == 1) {
+                    val w = pageWidgets.first()
+                    Box(Modifier.fillMaxWidth().padding(bottom = 6.dp), contentAlignment = Alignment.Center) {
+                        WidgetHost(
+                            type = runCatching { WidgetType.valueOf(w.type) }.getOrDefault(WidgetType.DIGITAL_CLOCK),
+                            modifier = Modifier.width(300.dp),
+                            settings = settings, onOpenSearch = onOpenSearch, onOpenAi = onOpenAi,
+                            onClockClick = { vm.lockedAccess.value.let { if (it == "CLOCK_TAP") onOpenHidden() } }
+                        )
+                    }
+                } else if (pageWidgets.isNotEmpty()) {
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
                             .padding(bottom = 10.dp)
                     ) {
-                        widgets.filter { it.page == real }.forEach { w ->
+                        pageWidgets.forEach { w ->
                             WidgetHost(
                                 type = runCatching { WidgetType.valueOf(w.type) }.getOrDefault(WidgetType.DIGITAL_CLOCK),
                                 modifier = Modifier.width(230.dp).heightIn(max = 172.dp).padding(end = 8.dp),

@@ -101,12 +101,15 @@ fun AnalogClockWidget(modifier: Modifier = Modifier, showSeconds: Boolean = true
 fun DigitalClockWidget(modifier: Modifier = Modifier, use24: Boolean = true, seconds: Boolean = true) {
     var now by remember { mutableStateOf(Calendar.getInstance()) }
     LaunchedEffect(Unit) { while (true) { delay(1000); now = Calendar.getInstance() } }
-    val pattern = if (use24) (if (seconds) "HH:mm:ss" else "HH:mm") else (if (seconds) "h:mm:ss a" else "h:mm a")
+    val pattern = if (use24) "HH:mm" else "h:mm a"
     val time = remember(now) { SimpleDateFormat(pattern, Locale.getDefault()).format(now.time) }
-    val date = remember(now) { SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(now.time) }
-    GlassCard(modifier) {
-        Text(time, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-        Text(date, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(0.7f))
+    val date = remember(now) { SimpleDateFormat("EEEE · d MMMM", Locale.getDefault()).format(now.time) }
+    Column(modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(time, fontSize = 56.sp, fontWeight = FontWeight.Light, letterSpacing = 1.sp,
+            color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(2.dp))
+        Text(date.uppercase(), fontSize = 11.sp, letterSpacing = 3.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(0.55f))
     }
 }
 
